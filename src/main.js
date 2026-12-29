@@ -352,35 +352,106 @@ function goToPreset(name, instant = false) {
 let gymMap = null;
 let gymMapMode = false;
 let activeBranchIndex = 0;
+let selectedGymForSub = null;
 let gymRefs = null; // { gym, floor, equipment, mascot, atmosphere, pricingWall }
 let savedGymFog = null;
+let savedGymFov = null;
+let activeActivityFilter = 'all';
+let filter247Only = true;
 
 const gymMapHudEl = document.getElementById('gym-map-hud');
-const mapCountPillEl = document.getElementById('map-count-pill');
 const mapSearchInputEl = document.getElementById('map-search-input');
-const mapFilterPills = Array.from(document.querySelectorAll('.map-filter-pill'));
+const mapSearchDrawerEl = document.getElementById('map-search-drawer');
+const btnMapSearchToggle = document.getElementById('btn-map-search-toggle');
+const btnMapSalles = document.getElementById('btn-map-salles');
+const btnMapActivites = document.getElementById('btn-map-activites');
+const btnMap247 = document.getElementById('btn-map-247');
+const mapDropdownSalles = document.getElementById('map-dropdown-salles');
+const mapDropdownActivites = document.getElementById('map-dropdown-activites');
 const mapFloatingBadgeEl = document.getElementById('map-floating-badge');
 const mapBadgeTitleEl = document.getElementById('map-badge-title');
 const mapBadgeSubEl = document.getElementById('map-badge-sub');
-const mapCardNameEl = document.getElementById('map-card-name');
-const mapCardAddrEl = document.getElementById('map-card-addr');
-const mapCardBadgesEl = document.getElementById('map-card-badges');
-const mapCardInfoEl = document.getElementById('map-card-info');
-const btnMapSubscribe = document.getElementById('btn-map-subscribe');
-const btnMapGmaps = document.getElementById('btn-map-gmaps');
-const btnMapPrev = document.getElementById('btn-map-prev');
-const btnMapNext = document.getElementById('btn-map-next');
+const mapCarouselEl = document.getElementById('map-carousel');
 const mapDotsEl = document.getElementById('map-dots');
+const mapDetailModalEl = document.getElementById('map-detail-modal');
+const mapModalTitleEl = document.getElementById('map-modal-title');
+const mapModalAddrEl = document.getElementById('map-modal-addr');
+const btnMapGmaps = document.getElementById('btn-map-gmaps');
+const btnMapModalClose = document.getElementById('btn-map-modal-close');
 const mapBadgeProjVec = new THREE.Vector3();
 
 function getGymMapCameraPose(branchIndex) {
   const loc = GYM_LOCATIONS[branchIndex] || GYM_LOCATIONS[0];
-  const [gx, gz] = loc.coords;
+  const gx = loc.coords.x;
+  const gz = loc.coords.z;
   const portrait = isPortraitMobile();
+  const dist = portrait ? 21.0 : 18.5;
+  const elev = portrait ? 16.5 : 14.5;
   return {
-    pos: new THREE.Vector3(gx + (portrait ? 7.5 : 8.5), portrait ? 10.5 : 9.5, gz + (portrait ? 12.5 : 11.5)),
-    target: new THREE.Vector3(gx, 1.2, gz + 0.8)
+    pos: new THREE.Vector3(gx + dist, elev, gz + dist),
+    target: new THREE.Vector3(gx, 2.0, gz)
   };
+}
+
+function openMapDetailModal(idx) {
+  const loc = GYM_LOCATIONS[idx] || GYM_LOCATIONS[activeBranchIndex];
+  if (!mapDetailModalEl) return;
+  if (mapModalTitleEl) mapModalTitleEl.textContent = loc.name;
+  if (mapModalAddrEl) mapModalAddrEl.textContent = loc.address;
+  if (btnMapGmaps) {
+    btnMapGmaps.href = `https://www.google.com/maps/search/?api=1&query=${loc.mapsQuery}`;
+  }
+  mapDetailModalEl.hidden = false;
+}
+
+function closeMapDetailModal() {
+  if (mapDetailModalEl) mapDetailModalEl.hidden = true;
+}
+
+function renderMapCarousel() {
+  if (!mapCarouselEl) return;
+  mapCarouselEl.innerHTML = '';
+  const total = GYM_LOCATIONS.length;
+  const indices = [
+    (activeBranchIndex - 1 + total) % total,
+    activeBranchIndex,
+    (activeBranchIndex + 1) % total
+  ];
+
+  indices.forEach((idx, posIdx) => {
+    const loc = GYM_LOCATIONS[idx];
+    const isActive = posIdx === 1;
+    const card = document.createElement('div');
+    card.className = `map-carousel-card${isActive ? ' active' : ''}`;
+    card.innerHTML = `
+      <h3>${loc.name}</h3>
+      <p class="map-carousel-sub">${loc.summary}</p>
+      <div class="map-carousel-actions">
+        <button class="map-btn-sub" type="button">Je m'abonne</button>
+        <button class="map-btn-more" type="button">En savoir plus →</button>
+      </div>
+    `;
+    if (!isActive) {
+      card.addEventListener('click', () => selectGymBranch(idx));
+    } else {
+      const subBtn = card.querySelector('.map-btn-sub');
+      const moreBtn = card.querySelector('.map-btn-more');
+      if (subBtn) {
+        subBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          selectedGymForSub = loc;
+          enterPricingMode(activePlanIndex, false);
+        });
+      }
+      if (moreBtn) {
+        moreBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          openMapDetailModal(idx);
+        });
+      }
+    }
+    mapCarouselEl.appendChild(card);
+  });
 }
 
 function renderMapDots() {
@@ -389,7 +460,7 @@ function renderMapDots() {
   GYM_LOCATIONS.forEach((loc, idx) => {
     const dot = document.createElement('button');
     dot.type = 'button';
-    dot.className = `pricing-dot${idx === activeBranchIndex ? ' active' : ''}`;
+    dot.className = `map-page-dot${idx === activeBranchIndex ? ' active' : ''}`;
     dot.setAttribute('aria-label', loc.name);
     dot.title = loc.name;
     dot.addEventListener('click', () => selectGymBranch(idx));
@@ -399,21 +470,25 @@ function renderMapDots() {
 
 function updateGymMapHud() {
   const loc = GYM_LOCATIONS[activeBranchIndex] || GYM_LOCATIONS[0];
-  if (mapBadgeTitleEl) mapBadgeTitleEl.textContent = `🏋️ ${loc.tag}`;
+  if (mapBadgeTitleEl) mapBadgeTitleEl.textContent = loc.tag;
   if (mapBadgeSubEl) {
-    mapBadgeSubEl.innerHTML = `<span class="map-dot-live"></span> OUVERT · ★ ${loc.rating} (${loc.reviews}) · ${loc.distance}`;
+    mapBadgeSubEl.innerHTML = `<span class="map-dot-live"></span> ${loc.status} <span class="map-sep">|</span> <span class="map-star">★</span> ${loc.rating} <span class="map-sep">|</span> 📍 ${loc.distance}`;
   }
-  if (mapCardNameEl) mapCardNameEl.textContent = loc.name;
-  if (mapCardAddrEl) mapCardAddrEl.textContent = loc.address;
-  if (mapCardInfoEl) mapCardInfoEl.textContent = loc.info;
-  if (mapCardBadgesEl) {
-    mapCardBadgesEl.innerHTML = loc.badges.map((b) => `<span class="map-mini-badge">${b}</span>`).join('');
+  if (mapDropdownSalles) {
+    mapDropdownSalles.innerHTML = '';
+    GYM_LOCATIONS.forEach((item, idx) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = `map-drop-item${idx === activeBranchIndex ? ' active' : ''}`;
+      b.textContent = item.name;
+      b.addEventListener('click', () => {
+        mapDropdownSalles.hidden = true;
+        selectGymBranch(idx);
+      });
+      mapDropdownSalles.appendChild(b);
+    });
   }
-  if (btnMapGmaps) {
-    btnMapGmaps.href = `https://www.google.com/maps/search/?api=1&query=${loc.mapsQuery}`;
-  }
-  if (btnMapPrev) btnMapPrev.disabled = activeBranchIndex <= 0;
-  if (btnMapNext) btnMapNext.disabled = activeBranchIndex >= GYM_LOCATIONS.length - 1;
+  renderMapCarousel();
   renderMapDots();
 }
 
@@ -441,16 +516,24 @@ function enterGymMapMode(branchIdx = activeBranchIndex, instant = false) {
 
   setGymSceneVisible(false);
   if (gymMap) gymMap.setVisible(true);
+
+  if (savedGymFov === null) savedGymFov = camera.fov;
+  camera.fov = 34;
+  camera.updateProjectionMatrix();
+
   if (!savedGymFog && scene.fog) {
     savedGymFog = { color: scene.fog.color.clone(), density: scene.fog.density };
   }
-  scene.background = new THREE.Color(0x07080a);
+  scene.background = new THREE.Color(0x0b0e14);
   if (scene.fog) {
-    scene.fog.color.setHex(0x07080a);
-    scene.fog.density = 0.018;
+    scene.fog.color.setHex(0x0b0e14);
+    scene.fog.density = 0.011;
   }
 
-  if (gymMapHudEl) gymMapHudEl.classList.add('visible');
+  if (gymMapHudEl) {
+    gymMapHudEl.hidden = false;
+    gymMapHudEl.classList.add('visible');
+  }
   updateGymMapHud();
 
   const pose = getGymMapCameraPose(activeBranchIndex);
@@ -467,9 +550,19 @@ function enterGymMapMode(branchIdx = activeBranchIndex, instant = false) {
 function exitGymMapMode() {
   if (!gymMapMode && (!gymMapHudEl || !gymMapHudEl.classList.contains('visible'))) return;
   gymMapMode = false;
-  if (gymMapHudEl) gymMapHudEl.classList.remove('visible');
+  closeMapDetailModal();
+  if (gymMapHudEl) {
+    gymMapHudEl.classList.remove('visible');
+    gymMapHudEl.hidden = true;
+  }
   if (gymMap) gymMap.setVisible(false);
   setGymSceneVisible(true);
+
+  if (savedGymFov !== null) {
+    camera.fov = savedGymFov;
+    camera.updateProjectionMatrix();
+    savedGymFov = null;
+  }
 
   scene.background = new THREE.Color(0x101318);
   if (savedGymFog && scene.fog) {
@@ -480,7 +573,8 @@ function exitGymMapMode() {
 }
 
 function selectGymBranch(newIdx) {
-  activeBranchIndex = THREE.MathUtils.clamp(newIdx, 0, GYM_LOCATIONS.length - 1);
+  const total = GYM_LOCATIONS.length;
+  activeBranchIndex = ((newIdx % total) + total) % total;
   updateGymMapHud();
   if (!gymMapMode) {
     enterGymMapMode(activeBranchIndex, false);
@@ -492,32 +586,54 @@ function selectGymBranch(newIdx) {
 
 function applyMapFiltersAndSearch() {
   const q = (mapSearchInputEl ? mapSearchInputEl.value : '').trim().toLowerCase();
-  const activeFilters = mapFilterPills.filter((p) => p.classList.contains('active')).map((p) => p.dataset.filter);
   const matches = GYM_LOCATIONS.map((loc, idx) => ({ loc, idx })).filter(({ loc }) => {
-    const filterOk = activeFilters.every((f) => Boolean(loc[f]));
-    const searchOk = !q || `${loc.name} ${loc.address} ${loc.tag} ${loc.info}`.toLowerCase().includes(q);
-    return filterOk && searchOk;
+    const ok247 = !filter247Only || loc.is247;
+    const okAct = activeActivityFilter === 'all' || loc.activites.includes(activeActivityFilter);
+    const okSearch = !q || `${loc.name} ${loc.address} ${loc.tag} ${loc.summary}`.toLowerCase().includes(q);
+    return ok247 && okAct && okSearch;
   });
-  if (mapCountPillEl) {
-    mapCountPillEl.textContent = `${matches.length} succursale${matches.length > 1 ? 's' : ''}`;
-  }
   if (matches.length > 0 && !matches.some((m) => m.idx === activeBranchIndex)) {
     selectGymBranch(matches[0].idx);
   }
 }
 
+if (btnMapSearchToggle && mapSearchDrawerEl) {
+  btnMapSearchToggle.addEventListener('click', () => {
+    mapSearchDrawerEl.hidden = !mapSearchDrawerEl.hidden;
+    if (!mapSearchDrawerEl.hidden && mapSearchInputEl) mapSearchInputEl.focus();
+  });
+}
 if (mapSearchInputEl) {
   mapSearchInputEl.addEventListener('input', applyMapFiltersAndSearch);
 }
-mapFilterPills.forEach((pill) => {
-  pill.addEventListener('click', () => {
-    pill.classList.toggle('active');
+if (btnMapSalles && mapDropdownSalles) {
+  btnMapSalles.addEventListener('click', () => {
+    if (mapDropdownActivites) mapDropdownActivites.hidden = true;
+    mapDropdownSalles.hidden = !mapDropdownSalles.hidden;
+  });
+}
+if (btnMapActivites && mapDropdownActivites) {
+  btnMapActivites.addEventListener('click', () => {
+    if (mapDropdownSalles) mapDropdownSalles.hidden = true;
+    mapDropdownActivites.hidden = !mapDropdownActivites.hidden;
+  });
+  mapDropdownActivites.querySelectorAll('.map-drop-item').forEach((item) => {
+    item.addEventListener('click', () => {
+      activeActivityFilter = item.dataset.act || 'all';
+      mapDropdownActivites.querySelectorAll('.map-drop-item').forEach((el) => el.classList.toggle('active', el === item));
+      mapDropdownActivites.hidden = true;
+      applyMapFiltersAndSearch();
+    });
+  });
+}
+if (btnMap247) {
+  btnMap247.addEventListener('click', () => {
+    filter247Only = !filter247Only;
+    btnMap247.classList.toggle('active', filter247Only);
     applyMapFiltersAndSearch();
   });
-});
-if (btnMapPrev) btnMapPrev.addEventListener('click', () => selectGymBranch(activeBranchIndex - 1));
-if (btnMapNext) btnMapNext.addEventListener('click', () => selectGymBranch(activeBranchIndex + 1));
-if (btnMapSubscribe) btnMapSubscribe.addEventListener('click', openSubscribeModal);
+}
+if (btnMapModalClose) btnMapModalClose.addEventListener('click', closeMapDetailModal);
 
 controls.addEventListener('start', () => {
   if (!pricingMode) transition = null;
