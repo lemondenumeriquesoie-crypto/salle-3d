@@ -1,0 +1,84 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+    <title>FORGE 24 — Salle Industrielle 3D</title>
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <div id="canvas-root" aria-label="Scène 3D interactive de la salle de sport"></div>
+
+    <!-- Écran de chargement discret -->
+    <div id="loader" role="status" aria-live="polite">
+      <div class="loader-card">
+        <div class="loader-brand">
+          <span class="loader-hex" aria-hidden="true"></span>
+          <span>FORGE 24</span>
+        </div>
+        <p id="loader-status">Génération des matériaux PBR et de l'éclairage…</p>
+        <div class="loader-track">
+          <div id="loader-bar"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- HUD français minimaliste (ne masque jamais la mascotte) -->
+    <header class="hud-top" aria-label="En-tête de la scène">
+      <div class="brand-block">
+        <div class="brand-row">
+          <span class="brand-dot" aria-hidden="true"></span>
+          <h1>FORGE 24</h1>
+          <span class="brand-spec">24MM · f/1.8</span>
+        </div>
+        <p class="brand-sub">Glisser pour pivoter à 360° · Molette ou pincement pour explorer</p>
+      </div>
+    </header>
+
+    <!-- Barre discrète du mode Construction (visible uniquement pendant l'assemblage) -->
+    <section id="build-hud" class="build-hud" aria-live="polite" aria-label="Avancement de la construction">
+      <div class="build-row">
+        <div class="build-meta">
+          <span id="build-step" class="build-step">CHANTIER · 1/8</span>
+          <span id="build-label" class="build-label">Coulage du sol béton miroir</span>
+        </div>
+        <div class="build-right">
+          <span id="build-pct" class="build-pct">0 %</span>
+          <span id="build-time" class="build-time">00:00 / 00:44</span>
+          <button id="btn-build-skip" class="build-skip" type="button" title="Terminer la construction immédiatement">
+            Terminer
+          </button>
+        </div>
+      </div>
+      <div class="build-track">
+        <div id="build-bar"></div>
+      </div>
+    </section>
+
+    <nav class="hud-bottom" aria-label="Contrôles de caméra et construction">
+      <div class="controls-pill">
+        <button class="ctrl-btn active" data-cam="hero" type="button" title="Vue principale sur la mascotte">
+          Portrait
+        </button>
+        <button class="ctrl-btn" data-cam="corridor" type="button" title="Perspective complète de la salle">
+          Allée
+        </button>
+        <button class="ctrl-btn" data-cam="cardio" type="button" title="Rangées de tapis de course">
+          Tapis
+        </button>
+        <button class="ctrl-btn" data-cam="weights" type="button" title="Racks d'haltères et barres">
+          Haltères
+        </button>
+        <span class="ctrl-sep" aria-hidden="true"></span>
+        <button id="btn-build" class="ctrl-btn ctrl-build" type="button" title="Lancer ou relancer l'assemblage étape par étape (44 s)">
+          Construction
+        </button>
+        <button id="btn-reset" class="ctrl-btn ctrl-accent" type="button" title="Recentrer la caméra sur la mascotte">
+          Recentrer
+        </button>
+      </div>
+    </nav>
+
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>
