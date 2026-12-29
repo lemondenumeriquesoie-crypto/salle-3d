@@ -84,56 +84,70 @@
       </div>
     </div>
 
-    <!-- HUD "Trouver mon gym" (Carte 3D à blocs — visible uniquement en mode Gyms) -->
-    <section id="gym-map-hud" class="gym-map-hud" aria-live="polite" aria-label="Trouver mon gym FORGE.14">
-      <div class="map-top-panel">
-        <div class="map-title-row">
-          <h2>Trouver mon gym</h2>
-          <span id="map-count-pill" class="map-count-pill">5 succursales</span>
+    <!-- HUD Carte 3D "Trouver mon gym" (visible uniquement en mode Gyms) -->
+    <section id="gym-map-hud" class="gym-map-hud" hidden aria-label="Trouver mon gym">
+      <!-- Barre de filtres supérieure minimaliste (1 seule ligne) -->
+      <div class="map-top-bar">
+        <div class="map-pills-row" role="group" aria-label="Filtres carte 3D">
+          <button id="btn-map-mode3d" class="map-pill active" type="button">Carte 3D</button>
+          <button id="btn-map-salles" class="map-pill" type="button">Salles ▾</button>
+          <button id="btn-map-activites" class="map-pill" type="button">Activités ▾</button>
+          <button id="btn-map-247" class="map-pill active" type="button">24/7</button>
+          <button id="btn-map-search-toggle" class="map-search-btn" type="button" aria-label="Rechercher">🔍</button>
         </div>
-        <div class="map-search-wrap">
-          <span class="map-search-icon" aria-hidden="true">🔍</span>
-          <input id="map-search-input" class="map-search-input" type="search" placeholder="Adresse, code postal ou ville (ex. Laval, McGill…)" autocomplete="off" />
+        <div id="map-search-drawer" class="map-search-drawer" hidden>
+          <input id="map-search-input" class="map-search-input" type="search" placeholder="Rechercher une succursale ou rue…" autocomplete="off" />
         </div>
-        <div class="map-filters" role="group" aria-label="Filtres rapides">
-          <button class="map-filter-pill active" data-filter="is247" type="button">✓ 24/7</button>
-          <button class="map-filter-pill" data-filter="hasPlatine" type="button">Zone Platine</button>
-          <button class="map-filter-pill" data-filter="hasSauna" type="button">Sauna</button>
-          <button class="map-filter-pill" data-filter="hasParking" type="button">Stationnement</button>
+        <div id="map-dropdown-salles" class="map-dropdown" hidden></div>
+        <div id="map-dropdown-activites" class="map-dropdown" hidden>
+          <button class="map-drop-item active" data-act="all" type="button">Toutes les activités</button>
+          <button class="map-drop-item" data-act="Musculation" type="button">Musculation</button>
+          <button class="map-drop-item" data-act="Cardio" type="button">Cardio</button>
+          <button class="map-drop-item" data-act="Sauna" type="button">Sauna</button>
+          <button class="map-drop-item" data-act="Parking" type="button">Stationnement</button>
         </div>
       </div>
 
-      <!-- Badge flottant projeté 3D -> 2D au-dessus du bâtiment actif -->
+      <!-- Badge flottant 3D -> 2D avec ornements HUD tech discrets -->
       <div id="map-floating-badge" class="map-floating-badge" aria-hidden="true">
+        <svg class="map-hud-arcs" viewBox="0 0 260 88" fill="none" aria-hidden="true">
+          <path d="M 18 14 A 24 24 0 0 0 6 34" stroke="rgba(255,210,130,0.45)" stroke-width="1.2" />
+          <path d="M 242 74 A 24 24 0 0 0 254 54" stroke="rgba(255,210,130,0.45)" stroke-width="1.2" />
+          <line x1="12" y1="40" x2="12" y2="48" stroke="rgba(255,210,130,0.35)" stroke-width="1" />
+          <line x1="248" y1="40" x2="248" y2="48" stroke="rgba(255,210,130,0.35)" stroke-width="1" />
+        </svg>
         <div class="map-badge-pill">
-          <div id="map-badge-title" class="map-badge-title">🏋️ MCGILL • 24/7</div>
+          <div id="map-badge-title" class="map-badge-title">PLATEAU MONT-ROYAL • 24/7</div>
           <div id="map-badge-sub" class="map-badge-sub">
-            <span class="map-dot-live"></span> OUVERT · ★ 4.9 (1.2k) · 1.2 km
+            <span class="map-dot-live"></span> OUVERT <span class="map-sep">|</span> <span class="map-star">★</span> 4.9 (1.2k) <span class="map-sep">|</span> 📍 1.2 km
           </div>
         </div>
-        <div class="map-badge-stem"></div>
       </div>
 
-      <!-- Fiche succursale en bas avec swipe & Google Maps -->
-      <div class="map-bottom-card">
-        <div class="map-card-header">
-          <div>
-            <h3 id="map-card-name">MONTRÉAL CENTRE-VILLE (MCGILL)</h3>
-            <p id="map-card-addr" class="map-card-addr">625 rue Ste-Catherine Ouest</p>
+      <!-- Carrousel horizontal de cartes en bas -->
+      <div class="map-carousel-wrap">
+        <div id="map-carousel" class="map-carousel" role="region" aria-label="Succursales FORGE.14"></div>
+        <div id="map-dots" class="map-pagination" role="tablist" aria-label="Pagination succursales"></div>
+      </div>
+
+      <!-- Fiche modale "En savoir plus" -->
+      <div id="map-detail-modal" class="subscribe-modal" hidden role="dialog" aria-modal="true" aria-labelledby="map-modal-title">
+        <div class="subscribe-card map-detail-card">
+          <div class="subscribe-badge">SUCCURSALE FORGE.14</div>
+          <h2 id="map-modal-title">Gym Plateau Mont-Royal</h2>
+          <p id="map-modal-addr" class="subscribe-sub">4200 av. du Mont-Royal Est, Montréal</p>
+          <div class="map-modal-floors">
+            <div><strong>Étage 1 :</strong> Accueil, 5 tapis de course, cardio</div>
+            <div><strong>Étage 2 :</strong> Cages à squat, haltères, miroirs LED</div>
+            <div><strong>Étage 3 :</strong> Mezzanine fonctionnelle &amp; récupération</div>
           </div>
-          <div id="map-card-badges" class="map-card-badges"></div>
-        </div>
-        <p id="map-card-info" class="map-card-info">• 1.2 km • Équipements premium • Cours virtuels</p>
-        <div class="map-card-actions">
-          <button id="btn-map-subscribe" class="pricing-cta map-sub-btn" type="button">Je m'abonne</button>
-          <a id="btn-map-gmaps" class="map-gmaps-btn" href="https://www.google.com/maps/search/?api=1&query=625+Rue+Sainte-Catherine+Ouest,+Montréal,+QC" target="_blank" rel="noopener noreferrer">
-            Google Maps →
-          </a>
-        </div>
-        <div class="map-card-nav">
-          <button id="btn-map-prev" class="pricing-nav-arrow" type="button" aria-label="Succursale précédente">‹</button>
-          <div id="map-dots" class="pricing-dots" role="tablist" aria-label="Succursales FORGE.14"></div>
-          <button id="btn-map-next" class="pricing-nav-arrow" type="button" aria-label="Succursale suivante">›</button>
+          <p id="map-modal-hours" class="subscribe-sub">Ouvert 24/7 · Accès biométrique</p>
+          <div class="subscribe-actions">
+            <a id="btn-map-gmaps" class="btn-primary map-gmaps-link" href="https://www.google.com/maps/search/?api=1&query=4200+Avenue+du+Mont-Royal+Est,+Montréal,+QC" target="_blank" rel="noopener noreferrer">
+              Google Maps →
+            </a>
+            <button id="btn-map-modal-close" class="btn-ghost" type="button">Fermer</button>
+          </div>
         </div>
       </div>
     </section>
