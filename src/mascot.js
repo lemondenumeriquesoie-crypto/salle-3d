@@ -21,28 +21,32 @@ function applyOrganicFolds(geo, amp = 0.006, freqY = 18, freqAngle = 5, seed = 0
 export function buildRobotMascot(scene, textures) {
   const root = new THREE.Group();
   root.name = 'RobotMascot';
+  root.position.set(0, 0, -14.8);
 
   const leatherMat = new THREE.MeshPhysicalMaterial({
     map: textures.leather.map,
     roughnessMap: textures.leather.roughnessMap,
     normalMap: textures.leather.normalMap,
-    normalScale: new THREE.Vector2(0.42, 0.42),
-    color: new THREE.Color(0x2c2c30),
-    roughness: 0.52,
+    normalScale: new THREE.Vector2(0.45, 0.45),
+    color: new THREE.Color(0x34363c),
+    roughness: 0.44,
     metalness: 0.06,
-    clearcoat: 0.24,
-    clearcoatRoughness: 0.36,
-    envMapIntensity: 1.15
+    clearcoat: 0.28,
+    clearcoatRoughness: 0.32,
+    sheen: 0.10,
+    sheenRoughness: 0.58,
+    sheenColor: new THREE.Color(0x5a5652),
+    envMapIntensity: 0.85
   });
 
   const ribbedKnitMat = new THREE.MeshStandardMaterial({
     map: textures.knit.map,
     normalMap: textures.knit.normalMap,
     normalScale: new THREE.Vector2(0.5, 0.5),
-    color: 0x22242a,
-    roughness: 0.92,
+    color: 0x343840,
+    roughness: 0.90,
     metalness: 0.02,
-    envMapIntensity: 0.55
+    envMapIntensity: 0.52
   });
 
   const helmetMat = new THREE.MeshPhysicalMaterial({
@@ -50,106 +54,106 @@ export function buildRobotMascot(scene, textures) {
     roughnessMap: textures.helmet.roughnessMap,
     normalMap: textures.helmet.normalMap,
     normalScale: new THREE.Vector2(0.32, 0.32),
-    color: new THREE.Color(0x2d323c),
-    roughness: 0.42,
-    metalness: 0.52,
-    clearcoat: 0.35,
-    clearcoatRoughness: 0.28,
-    envMapIntensity: 1.2
-  });
-
-  const darkTrimMetalMat = new THREE.MeshStandardMaterial({
-    color: 0x20242c,
+    color: new THREE.Color(0x4c5462),
     roughness: 0.36,
-    metalness: 0.84,
+    metalness: 0.52,
+    clearcoat: 0.34,
+    clearcoatRoughness: 0.26,
     envMapIntensity: 0.95
   });
 
+  const darkTrimMetalMat = new THREE.MeshStandardMaterial({
+    color: 0x242932,
+    roughness: 0.34,
+    metalness: 0.84,
+    envMapIntensity: 0.88
+  });
+
   const zipperMetalMat = new THREE.MeshStandardMaterial({
-    color: 0x9aa2ad,
-    roughness: 0.26,
+    color: 0xa4aebc,
+    roughness: 0.22,
     metalness: 0.94,
-    envMapIntensity: 1.15
+    envMapIntensity: 1.1
   });
 
   const brassMetalMat = new THREE.MeshStandardMaterial({
-    color: 0x6e593e,
-    roughness: 0.34,
+    color: 0x947448,
+    roughness: 0.28,
     metalness: 0.88,
     envMapIntensity: 1.1
   });
 
   const visorGlassMat = new THREE.MeshPhysicalMaterial({
-    color: 0x030406,
-    roughness: 0.12,
+    color: 0x06080d,
+    roughness: 0.10,
     metalness: 0.08,
-    clearcoat: 0.55,
+    clearcoat: 0.80,
     clearcoatRoughness: 0.08,
     reflectivity: 0.6,
-    envMapIntensity: 0.65
+    envMapIntensity: 0.72
   });
 
   const amberLensMat = new THREE.MeshPhysicalMaterial({
-    color: new THREE.Color(0xc9660c),
-    emissive: new THREE.Color(0x220c00),
-    emissiveIntensity: 0.22,
+    color: new THREE.Color(0xc86a18),
+    emissive: new THREE.Color(0x1a0a00),
+    emissiveIntensity: 0.14,
     roughness: 0.07,
     metalness: 0.32,
     clearcoat: 1.0,
     clearcoatRoughness: 0.05,
     ior: 1.62,
     reflectivity: 1.0,
-    envMapIntensity: 1.85
+    envMapIntensity: 1.25
   });
 
   const ledEyeMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(2.15, 0.56, 0.02)
+    color: new THREE.Color(1.52, 0.56, 0.08)
   });
 
   const ledMouthMat = new THREE.MeshBasicMaterial({
-    color: new THREE.Color(1.95, 0.48, 0.015)
+    color: new THREE.Color(1.40, 0.50, 0.07)
   });
 
   const pantsMat = new THREE.MeshStandardMaterial({
     map: textures.tactical.pantsMap,
     normalMap: textures.tactical.pantsNormal,
     normalScale: new THREE.Vector2(0.42, 0.42),
-    color: 0x323742,
-    roughness: 0.86,
+    color: 0x404652,
+    roughness: 0.84,
     metalness: 0.05,
-    envMapIntensity: 0.65
+    envMapIntensity: 0.58
   });
 
   const kneePadMat = new THREE.MeshStandardMaterial({
-    color: 0x22262e,
-    roughness: 0.48,
-    metalness: 0.26,
-    envMapIntensity: 0.8
+    color: 0x242830,
+    roughness: 0.44,
+    metalness: 0.32,
+    envMapIntensity: 0.78
   });
 
   const bootUpperMat = new THREE.MeshStandardMaterial({
     map: textures.tactical.bootMap,
     normalMap: textures.leather.normalMap,
     normalScale: new THREE.Vector2(0.3, 0.3),
-    color: 0x332e2c,
-    roughness: 0.66,
+    color: 0x48423e,
+    roughness: 0.64,
     metalness: 0.08,
-    envMapIntensity: 0.72
+    envMapIntensity: 0.62
   });
 
   const bootSoleMat = new THREE.MeshStandardMaterial({
     map: textures.tactical.bootMap,
-    color: 0x242221,
-    roughness: 0.86,
+    color: 0x2f2d2b,
+    roughness: 0.84,
     metalness: 0.05,
-    envMapIntensity: 0.55
+    envMapIntensity: 0.50
   });
 
   const hexPatchMat = new THREE.MeshStandardMaterial({
     map: textures.hexPatch,
-    emissive: new THREE.Color(0xff7d00),
+    emissive: new THREE.Color(0xff8418),
     emissiveMap: textures.hexPatch,
-    emissiveIntensity: 0.45,
+    emissiveIntensity: 0.30,
     transparent: true,
     alphaTest: 0.15,
     roughness: 0.62,
@@ -606,7 +610,7 @@ export function buildRobotMascot(scene, textures) {
   const footShadowMat = new THREE.MeshBasicMaterial({
     map: textures.sprites.contactShadowTex,
     transparent: true,
-    opacity: 0.98,
+    opacity: 0.72,
     depthWrite: false
   });
   const bootShadowGeo = new THREE.PlaneGeometry(0.32, 0.42);
@@ -626,7 +630,7 @@ export function buildRobotMascot(scene, textures) {
     new THREE.MeshBasicMaterial({
       map: textures.sprites.contactShadowTex,
       transparent: true,
-      opacity: 0.84,
+      opacity: 0.56,
       depthWrite: false
     })
   );
@@ -652,8 +656,8 @@ export function buildRobotMascot(scene, textures) {
 
     const shadowP = easeOutCubic(buildProgress / 0.16);
     contactGroup.visible = shadowP > 0.01;
-    footShadowMat.opacity = 0.98 * shadowP;
-    poolShadow.material.opacity = 0.84 * shadowP;
+    footShadowMat.opacity = 0.72 * shadowP;
+    poolShadow.material.opacity = 0.56 * shadowP;
 
     const bootsP = easeOutCubic((buildProgress - 0.10) / 0.22);
     bootsGroup.visible = bootsP > 0.01;
@@ -677,8 +681,8 @@ export function buildRobotMascot(scene, textures) {
 
     const ledP = easeOutCubic((buildProgress - 0.82) / 0.18);
     faceLeds.visible = ledP > 0.02;
-    ledEyeMat.color.setRGB(2.15 * ledP, 0.56 * ledP, 0.02 * ledP);
-    ledMouthMat.color.setRGB(1.95 * ledP, 0.48 * ledP, 0.015 * ledP);
+    ledEyeMat.color.setRGB(1.52 * ledP, 0.56 * ledP, 0.08 * ledP);
+    ledMouthMat.color.setRGB(1.40 * ledP, 0.50 * ledP, 0.07 * ledP);
     faceGlowLight.intensity = 0.22 * ledP;
   }
 

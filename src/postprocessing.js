@@ -5,7 +5,11 @@ import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPa
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 
 /**
- * Flicker-Free Photorealistic Cinema Post-Processing Pipeline
+ * Photorealistic Neutral Cinema Post-Processing Pipeline:
+ * - Official Three.js / Khronos RRT+ODT ACESFilmicToneMapping
+ * - Light symmetric valley SSAO (zero false darkening on flat brick/tile walls)
+ * - FXAA-lite edge anti-aliasing + subtle CAS micro-sharpening
+ * - Exact piecewise IEC linearToSRGB output encoding
  */
 export function createPostProcessing(renderer, scene, camera, width, height, isMobile = false) {
   const pixelRatio = renderer.getPixelRatio();
@@ -32,11 +36,11 @@ export function createPostProcessing(renderer, scene, camera, width, height, isM
   renderPass.needsSwap = false;
   composer.addPass(renderPass);
 
-  const baseBloomStrength = 0.22;
+  const baseBloomStrength = 0.14;
   const bloomPass = new UnrealBloomPass(
     new THREE.Vector2(width, height),
     baseBloomStrength,
-    0.32,
+    0.25,
     1.15
   );
   bloomPass.needsSwap = false;
@@ -49,10 +53,10 @@ export function createPostProcessing(renderer, scene, camera, width, height, isM
       uResolution: { value: new THREE.Vector2(rtWidth, rtHeight) },
       uNear: { value: camera.near },
       uFar: { value: camera.far },
-      uFocusDist: { value: 2.45 },
-      uAperture: { value: isMobile ? 0.009 : 0.013 },
-      uExposure: { value: 1.02 },
-      uGrain: { value: 0.009 },
+      uFocusDist: { value: 12.0 },
+      uAperture: { value: 0.0016 },
+      uExposure: { value: 1.05 },
+      uGrain: { value: 0.0045 },
       uEffectsAmount: { value: 1.0 }
     },
     vertexShader: /* glsl */ `
@@ -88,13 +92,39 @@ export function createPostProcessing(renderer, scene, camera, width, height, isM
         return clamp(max(c, vec3(0.0)), vec3(0.0), vec3(16.0));
       }
 
-      vec3 acesToneMap(vec3 x) {
-        const float a = 2.51;
-        const float b = 0.03;
-        const float c = 2.43;
-        const float d = 0.59;
-        const float e = 0.14;
-        return clamp((x * (a * x + b)) / (x * (c * x + d) + e), 0.0, 1.0);
+      float calcLuma(vec3 c) {
+        return dot(c, vec3(0.2126, 0.7152, 0.0722));
+      }
+
+      // Official Three.js / Khronos ACESFilmicToneMapping (RRT + ODT fit)
+      vec3 RRTAndODTFit(vec3 v) {
+        vec3 a = v * (v + 0.0245786) - 0.000090537;
+        vec3 b = v * (0.983729 * v + 0.4329510) + 0.238081;
+        return a / b;
+      }
+
+      vec3 ACESFilmicToneMapping(vec3 color) {
+        const mat3 ACESInputMat = mat3(
+          vec3(0.59719, 0.07600, 0.02840),
+          vec3(0.35458, 0.90834, 0.13383),
+          vec3(0.04823, 0.01566, 0.83777)
+        );
+        const mat3 ACESOutputMat = mat3(
+          vec3( 1.60475, -0.10208, -0.00327),
+          vec3(-0.53108,  1.10813, -0.07276),
+          vec3(-0.07367, -0.00605,  1.07602)
+        );
+        color *= 1.0 / 0.6;
+        color = ACESInputMat * color;
+        color = RRTAndODTFit(color);
+        color = ACESOutputMat * color;
+        return clamp(color, 0.0, 1.0);
+      }
+
+      vec3 linearToSRGB(vec3 c) {
+        vec3 lo = c * 12.92;
+        vec3 hi = 1.055 * pow(max(c, vec3(0.0)), vec3(1.0 / 2.4)) - 0.055;
+        return mix(lo, hi, step(vec3(0.0031308), c));
       }
 
       float filmGrain(vec2 px) {
@@ -107,34 +137,80 @@ export function createPostProcessing(renderer, scene, camera, width, height, isM
         vec2 texel = 1.0 / uResolution;
         float depth = getLinearDepth(vUv);
 
-        float aoRadius = clamp(5.5 / max(depth, 0.65), 1.5, 8.0);
+        // Light symmetric opposing-pair valley SSAO
+        float aoRadius = clamp(4.8 / max(depth, 0.85), 1.5, 6.5);
         float occ = 0.0;
-        vec2 offsets[8];
-        offsets[0] = vec2( 1.0,  0.0);
-        offsets[1] = vec2(-1.0,  0.0);
-        offsets[2] = vec2( 0.0,  1.0);
-        offsets[3] = vec2( 0.0, -1.0);
-        offsets[4] = vec2( 0.7,  0.7);
-        offsets[5] = vec2(-0.7,  0.7);
-        offsets[6] = vec2( 0.7, -0.7);
-        offsets[7] = vec2(-0.7, -0.7);
+        vec2 pairDirs[4];
+        pairDirs[0] = vec2( 1.0,  0.0);
+        pairDirs[1] = vec2( 0.0,  1.0);
+        pairDirs[2] = vec2( 0.7071,  0.7071);
+        pairDirs[3] = vec2( 0.7071, -0.7071);
 
-        for (int i = 0; i < 8; i++) {
-          float sDepth = getLinearDepth(vUv + offsets[i] * aoRadius * texel);
-          float diff = depth - sDepth;
-          if (diff > 0.018 && diff < 0.40) {
-            occ += smoothstep(0.40, 0.018, diff) * 0.125;
+        for (int i = 0; i < 4; i++) {
+          vec2 off = pairDirs[i] * aoRadius * texel;
+          float dPos = getLinearDepth(vUv + off);
+          float dNeg = getLinearDepth(vUv - off);
+          float pairDiff = depth - 0.5 * (dPos + dNeg);
+          if (pairDiff > 0.015 && pairDiff < 0.38) {
+            occ += smoothstep(0.38, 0.015, pairDiff) * 0.25;
           }
         }
-        float ao = mix(1.0, clamp(1.0 - occ * 0.52, 0.56, 1.0), uEffectsAmount);
+        float ao = mix(1.0, clamp(1.0 - occ * 0.30, 0.80, 1.0), uEffectsAmount);
 
         float distDiff = abs(depth - uFocusDist);
-        float coc = clamp((distDiff / max(depth, 0.45)) * uAperture * 14.0, 0.0, 1.0);
-        coc = smoothstep(0.22, 1.0, coc) * uEffectsAmount;
+        float coc = clamp((distDiff / max(depth, 0.55)) * uAperture * 10.0, 0.0, 1.0);
+        coc = smoothstep(0.55, 1.0, coc) * uEffectsAmount;
 
-        vec3 col = safeColor(texture2D(tDiffuse, vUv).rgb);
+        // FXAA-lite edge anti-aliasing + subtle CAS micro-sharpening
+        vec3 cM  = safeColor(texture2D(tDiffuse, vUv).rgb);
+        vec3 cN  = safeColor(texture2D(tDiffuse, vUv + vec2( 0.0,  1.0) * texel).rgb);
+        vec3 cS  = safeColor(texture2D(tDiffuse, vUv + vec2( 0.0, -1.0) * texel).rgb);
+        vec3 cE  = safeColor(texture2D(tDiffuse, vUv + vec2( 1.0,  0.0) * texel).rgb);
+        vec3 cW  = safeColor(texture2D(tDiffuse, vUv + vec2(-1.0,  0.0) * texel).rgb);
+        vec3 cNW = safeColor(texture2D(tDiffuse, vUv + vec2(-1.0,  1.0) * texel).rgb);
+        vec3 cNE = safeColor(texture2D(tDiffuse, vUv + vec2( 1.0,  1.0) * texel).rgb);
+        vec3 cSW = safeColor(texture2D(tDiffuse, vUv + vec2(-1.0, -1.0) * texel).rgb);
+        vec3 cSE = safeColor(texture2D(tDiffuse, vUv + vec2( 1.0, -1.0) * texel).rgb);
+
+        float lM  = calcLuma(cM);
+        float lNW = calcLuma(cNW);
+        float lNE = calcLuma(cNE);
+        float lSW = calcLuma(cSW);
+        float lSE = calcLuma(cSE);
+        float lMin = min(lM, min(min(lNW, lNE), min(lSW, lSE)));
+        float lMax = max(lM, max(max(lNW, lNE), max(lSW, lSE)));
+        float lRange = lMax - lMin;
+
+        vec3 col = cM;
+        if (lRange > max(0.032, lMax * 0.08)) {
+          vec2 dir = vec2(
+            -((lNW + lNE) - (lSW + lSE)),
+             ((lNW + lSW) - (lNE + lSE))
+          );
+          float dirReduce = max((lNW + lNE + lSW + lSE) * 0.03125, 0.0078125);
+          float rcpDirMin = 1.0 / (min(abs(dir.x), abs(dir.y)) + dirReduce);
+          dir = clamp(dir * rcpDirMin, vec2(-4.0), vec2(4.0)) * texel;
+
+          vec3 rgbA = 0.5 * (
+            safeColor(texture2D(tDiffuse, vUv + dir * (1.0 / 3.0 - 0.5)).rgb) +
+            safeColor(texture2D(tDiffuse, vUv + dir * (2.0 / 3.0 - 0.5)).rgb)
+          );
+          vec3 rgbB = rgbA * 0.5 + 0.25 * (
+            safeColor(texture2D(tDiffuse, vUv + dir * -0.5).rgb) +
+            safeColor(texture2D(tDiffuse, vUv + dir *  0.5).rgb)
+          );
+          float lB = calcLuma(rgbB);
+          col = (lB < lMin || lB > lMax) ? rgbA : rgbB;
+        } else {
+          vec3 cardMin = min(cM, min(min(cN, cS), min(cE, cW)));
+          vec3 cardMax = max(cM, max(max(cN, cS), max(cE, cW)));
+          vec3 cardAvg = 0.25 * (cN + cS + cE + cW);
+          float casAmount = 0.12 * (1.0 - coc);
+          col = clamp(cM + (cM - cardAvg) * casAmount, cardMin, cardMax);
+        }
+
         if (coc > 0.01) {
-          float r = coc * 2.2;
+          float r = coc * 1.6;
           vec3 acc = col * 0.24;
           acc += safeColor(texture2D(tDiffuse, vUv + vec2( r,  0.0) * texel).rgb) * 0.11;
           acc += safeColor(texture2D(tDiffuse, vUv + vec2(-r,  0.0) * texel).rgb) * 0.11;
@@ -144,38 +220,31 @@ export function createPostProcessing(renderer, scene, camera, width, height, isM
           acc += safeColor(texture2D(tDiffuse, vUv + vec2(-r,  r) * 0.72 * texel).rgb) * 0.08;
           acc += safeColor(texture2D(tDiffuse, vUv + vec2( r, -r) * 0.72 * texel).rgb) * 0.08;
           acc += safeColor(texture2D(tDiffuse, vUv + vec2(-r, -r) * 0.72 * texel).rgb) * 0.08;
-          col = mix(col, acc, coc * 0.72);
+          col = mix(col, acc, coc * 0.30);
         }
 
-        float hdrLuma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        float aoMix = mix(ao, 1.0, smoothstep(0.85, 1.8, hdrLuma));
+        float hdrLuma = calcLuma(col);
+        float aoMix = mix(ao, 1.0, smoothstep(0.9, 1.9, hdrLuma));
         col *= aoMix;
+
+        col *= uExposure;
+        col = ACESFilmicToneMapping(col);
+
+        // Subtle neutral architectural grade
+        float luma = calcLuma(col);
+        vec3 shadowTint = vec3(0.985, 0.994, 1.015);
+        vec3 highlightTint = vec3(1.012, 1.000, 0.984);
+        col *= mix(shadowTint, highlightTint, smoothstep(0.12, 0.65, luma));
+
+        float lumaPost = calcLuma(col);
+        col = clamp(mix(vec3(lumaPost), col, 1.02), 0.0, 1.0);
 
         vec2 centered = vUv - 0.5;
         float radial2 = dot(centered, centered);
-        if (radial2 > 0.10) {
-          vec2 caOffset = centered * radial2 * 0.0032 * uEffectsAmount;
-          col.r = mix(col.r, safeColor(texture2D(tDiffuse, vUv + caOffset).rgb).r, 0.45);
-          col.b = mix(col.b, safeColor(texture2D(tDiffuse, vUv - caOffset).rgb).b, 0.45);
-        }
+        float vig = 1.0 - radial2 * (0.20 * mix(0.65, 1.0, uEffectsAmount));
+        col *= clamp(vig, 0.86, 1.0);
 
-        col *= uExposure;
-        col = acesToneMap(col);
-
-        float luma = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        vec3 shadowTint = vec3(0.95, 0.98, 1.03);
-        vec3 highlightTint = vec3(1.05, 0.94, 0.86);
-        col *= mix(shadowTint, highlightTint, smoothstep(0.10, 0.60, luma));
-
-        col = pow(max(col, 0.0), vec3(1.02));
-
-        float lumaPost = dot(col, vec3(0.2126, 0.7152, 0.0722));
-        col = clamp(mix(vec3(lumaPost), col, 1.08), 0.0, 1.0);
-
-        float vig = 1.0 - radial2 * (0.36 * mix(0.65, 1.0, uEffectsAmount));
-        col *= clamp(vig, 0.74, 1.0);
-
-        col = pow(clamp(col, 0.0, 1.0), vec3(1.0 / 2.2));
+        col = linearToSRGB(clamp(col, 0.0, 1.0));
 
         float grain = filmGrain(gl_FragCoord.xy) * uGrain * uEffectsAmount;
         col = clamp(col + grain, 0.0, 1.0);

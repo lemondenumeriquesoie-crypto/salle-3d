@@ -2,26 +2,26 @@ import * as THREE from 'three';
 
 /**
  * Live 44-second block-by-block "Construction" choreographer:
- * Phase 1 (00–05s): Sol béton scellé & miroir planaire
- * Phase 2 (05–11s): Murs béton brut, plafond et charpente acier
- * Phase 3 (11–16.5s): Pose et allumage séquentiel des bandes LED orange
- * Phase 4 (16.5–22.5s): Installation des 14 tapis de course (un par un)
- * Phase 5 (22.5–28.5s): Montage des 7 racks et des 168 haltères gradués
- * Phase 6 (28.5–33.5s): Assemblage des cages de traction, power racks et barres olympiques
- * Phase 7 (33.5–39.5s): Assemblage de la mascotte robot (bottes → pantalon → cuir → casque → LED)
- * Phase 8 (39.5–44.0s): Brume volumétrique, poussières en suspension et étalonnage cinéma
+ * Phase 1 (00–05s): Pose des dalles gris anthracite satinées
+ * Phase 2 (05–11s): Murs brique foncée, plafond bois et fermes acier
+ * Phase 3 (11–16.5s): Pose de l'éclairage plafond et néon FORGE.14
+ * Phase 4 (16.5–22.5s): Installation des tapis de course et cardio
+ * Phase 5 (22.5–28.5s): Montage des racks et haltères hexagonaux
+ * Phase 6 (28.5–33.5s): Cages à squat, bancs inclinés et poulies
+ * Phase 7 (33.5–39.5s): Assemblage de la mascotte robot
+ * Phase 8 (39.5–44.0s): Lumière du jour et étalonnage ACES cinéma
  */
 export const CONSTRUCTION_DURATION = 44.0;
 
 const PHASES = [
-  { id: 1, start: 0.0,  end: 5.0,  label: 'Coulage du sol béton miroir' },
-  { id: 2, start: 5.0,  end: 11.0, label: 'Murs béton brut et charpente acier' },
-  { id: 3, start: 11.0, end: 16.5, label: 'Pose et allumage des bandes LED orange' },
-  { id: 4, start: 16.5, end: 22.5, label: 'Installation des 14 tapis de course' },
-  { id: 5, start: 22.5, end: 28.5, label: 'Montage des racks et 168 haltères' },
-  { id: 6, start: 28.5, end: 33.5, label: 'Cages de traction et barres olympiques' },
+  { id: 1, start: 0.0,  end: 5.0,  label: 'Pose des dalles gris anthracite satinées' },
+  { id: 2, start: 5.0,  end: 11.0, label: 'Murs brique foncée, plafond bois et fermes' },
+  { id: 3, start: 11.0, end: 16.5, label: 'Pose de l\'éclairage plafond et néon FORGE.14' },
+  { id: 4, start: 16.5, end: 22.5, label: 'Installation des tapis de course et cardio' },
+  { id: 5, start: 22.5, end: 28.5, label: 'Montage des racks et haltères hexagonaux' },
+  { id: 6, start: 28.5, end: 33.5, label: 'Cages à squat, bancs inclinés et poulies' },
   { id: 7, start: 33.5, end: 39.5, label: 'Assemblage de la mascotte robot' },
-  { id: 8, start: 39.5, end: 44.0, label: 'Brume volumétrique et étalonnage cinéma' }
+  { id: 8, start: 39.5, end: 44.0, label: 'Lumière du jour et étalonnage ACES cinéma' }
 ];
 
 function rangeProgress(t, start, end) {
@@ -61,7 +61,6 @@ export function createConstructionDirector({
   let cameraGuided = true;
   let lastShadowUpdateTime = -1;
 
-  // Yield guided camera immediately if the user drags or scrolls (360° always stays free!)
   controls.addEventListener('start', () => {
     if (active) cameraGuided = false;
   });
@@ -97,25 +96,28 @@ export function createConstructionDirector({
 
     if (t < 16.5) {
       desiredPos.copy(presets.corridor.pos);
-      desiredPos.y += 0.22;
-      desiredPos.z += 0.45;
       desiredTarget.copy(presets.corridor.target);
     } else if (t < 22.5) {
       const p = rangeProgress(t, 16.5, 22.5);
-      desiredPos.set(0.75 + p * 0.45, 1.32, 4.35 - p * 0.4);
-      desiredTarget.set(-2.35, 0.85, -3.2);
+      desiredPos.set(0.65 + p * 0.35, 1.48, 5.1 - p * 0.6);
+      desiredTarget.set(-2.95, 0.92, -3.5);
     } else if (t < 28.5) {
       const p = rangeProgress(t, 22.5, 28.5);
-      desiredPos.set(-0.75 - p * 0.4, 1.28, 4.25 - p * 0.4);
-      desiredTarget.set(2.35, 0.78, -3.2);
+      desiredPos.set(-0.65 - p * 0.35, 1.48, 4.8 - p * 0.6);
+      desiredTarget.set(3.45, 1.08, -4.2);
     } else if (t < 33.5) {
       desiredPos.copy(presets.corridor.pos);
       desiredTarget.copy(presets.corridor.target);
-    } else {
+    } else if (t < 39.5) {
       const p = rangeProgress(t, 33.5, 37.0);
       const ease = 1 - Math.pow(1 - p, 3);
       desiredPos.lerpVectors(presets.corridor.pos, presets.hero.pos, ease);
       desiredTarget.lerpVectors(presets.corridor.target, presets.hero.target, ease);
+    } else {
+      const p = rangeProgress(t, 39.5, 43.2);
+      const ease = 1 - Math.pow(1 - p, 3);
+      desiredPos.lerpVectors(presets.hero.pos, presets.corridor.pos, ease);
+      desiredTarget.lerpVectors(presets.hero.target, presets.corridor.target, ease);
     }
 
     if (instant) {
