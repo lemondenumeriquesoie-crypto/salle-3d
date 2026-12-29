@@ -354,8 +354,7 @@ let gymMapMode = false;
 let activeBranchIndex = 0;
 let selectedGymForSub = null;
 let gymRefs = null; // { gym, floor, equipment, mascot, atmosphere, pricingWall }
-let savedGymFog = null;
-let savedGymFov = null;
+let savedGymState = null;
 let activeActivityFilter = 'all';
 let filter247Only = true;
 
@@ -384,12 +383,19 @@ function getGymMapCameraPose(branchIndex) {
   const loc = GYM_LOCATIONS[branchIndex] || GYM_LOCATIONS[0];
   const gx = loc.coords.x;
   const gz = loc.coords.z;
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   const portrait = isPortraitMobile();
-  const dist = portrait ? 21.0 : 18.5;
-  const elev = portrait ? 16.5 : 14.5;
+  const halfTan = Math.tan(THREE.MathUtils.degToRad(15)); // FOV 30°
+  const rForWidth = 16.4 / (2 * halfTan * aspect);
+  const rForHeight = 16.0 / (2 * halfTan);
+  const R = Math.max(rForWidth, rForHeight);
+  const dirLen = Math.hypot(0.62, 0.66, 0.62); // 1.0973
+  const scale = R / dirLen;
+  const targetY = portrait ? 1.15 : 1.75;
   return {
-    pos: new THREE.Vector3(gx + dist, elev, gz + dist),
-    target: new THREE.Vector3(gx, 2.0, gz)
+    pos: new THREE.Vector3(gx + scale * 0.62, targetY + scale * 0.66, gz + scale * 0.62),
+    target: new THREE.Vector3(gx, targetY, gz),
+    distance: R
   };
 }
 
@@ -472,7 +478,7 @@ function updateGymMapHud() {
   const loc = GYM_LOCATIONS[activeBranchIndex] || GYM_LOCATIONS[0];
   if (mapBadgeTitleEl) mapBadgeTitleEl.textContent = loc.tag;
   if (mapBadgeSubEl) {
-    mapBadgeSubEl.innerHTML = `<span class="map-dot-live"></span> ${loc.status} <span class="map-sep">|</span> <span class="map-star">★</span> ${loc.rating} <span class="map-sep">|</span> 📍 ${loc.distance}`;
+    mapBadgeSubEl.innerHTML = `<span class="map-status-live"><span class="map-dot-live"></span> ${loc.status}</span> <span class="map-sep">•</span> <span class="map-rating-stars"><span class="map-star">★</span> ${loc.ratingNum} <span class="map-star">★</span> <span class="map-rev">${loc.reviewsShort}</span></span> <span class="map-sep">•</span> <span class="map-dist">📍 ${loc.distance}</span>`;
   }
   if (mapDropdownSalles) {
     mapDropdownSalles.innerHTML = '';
@@ -514,21 +520,55 @@ function enterGymMapMode(branchIdx = activeBranchIndex, instant = false) {
   controls.enabled = false;
   setActiveNavButton('gyms');
 
-  setGymSceneVisible(false);
-  if (gymMap) gymMap.setVisible(true);
+  if (!savedGymState) {
+    savedGymState = {
+      environment: scene.environment,
+      environmentIntensity: scene.environmentIntensity,
+      background: scene.background ? scene.background.clone() : new THREE.Color(0x101318),
+      fogColor: scene.fog ? scene.fog.color.clone() : null,
+      fogDensity: scene.fog ? scene.fog.density : null,
+      fov: camera.fov,
+      near: camera.near,
+      far: camera.far,
+      toneMappingExposure: renderer.toneMappingExposure,
+      postExposure: post && post.cinemaPass ? post.cinemaPass.uniforms.uExposure.value : 1.05,
+      bloomStrength: post && post.bloomPass ? post.bloomPass.strength : 0.14,
+      shadowAutoUpdate: renderer.shadowMap.autoUpdate,
+      camPos: camera.position.clone(),
+      ctrlTarget: controls.target.clone()
+    };
+  }
 
-  if (savedGymFov === null) savedGymFov = camera.fov;
-  camera.fov = 34;
+  setGymSceneVisible(false);
+  if (gymMap) {
+    gymMap.setVisible(true);
+    if (gymMap.envMap) scene.environment = gymMap.envMap;
+  }
+  scene.environmentIntensity = 1.05;
+
+  const pose = getGymMapCameraPose(activeBranchIndex);
+  camera.fov = 30;
+  camera.near = 0.5;
+  camera.far = 260;
   camera.updateProjectionMatrix();
 
-  if (!savedGymFog && scene.fog) {
-    savedGymFog = { color: scene.fog.color.clone(), density: scene.fog.density };
-  }
-  scene.background = new THREE.Color(0x0b0e14);
+  scene.background = new THREE.Color(0x0b0f17);
   if (scene.fog) {
-    scene.fog.color.setHex(0x0b0e14);
-    scene.fog.density = 0.011;
+    scene.fog.color.setHex(0x0b0f17);
+    scene.fog.density = 0.0095 * Math.min(1, 29.8 / pose.distance);
   }
+
+  renderer.toneMappingExposure = 1.12;
+  if (post && post.cinemaPass) {
+    post.cinemaPass.uniforms.uExposure.value = 1.12;
+    post.cinemaPass.uniforms.uNear.value = 0.5;
+    post.cinemaPass.uniforms.uFar.value = 260;
+  }
+  if (post && post.bloomPass) {
+    post.bloomPass.strength = 0.18;
+  }
+  renderer.shadowMap.autoUpdate = true;
+  renderer.shadowMap.needsUpdate = true;
 
   if (gymMapHudEl) {
     gymMapHudEl.hidden = false;
@@ -536,14 +576,13 @@ function enterGymMapMode(branchIdx = activeBranchIndex, instant = false) {
   }
   updateGymMapHud();
 
-  const pose = getGymMapCameraPose(activeBranchIndex);
   if (instant) {
     camera.position.copy(pose.pos);
     controls.target.copy(pose.target);
     camera.lookAt(controls.target);
     transition = null;
   } else {
-    startCameraTransition(pose.pos, pose.target, 1.35, false);
+    startCameraTransition(pose.pos, pose.target, 1.35, false, 0);
   }
 }
 
@@ -558,22 +597,42 @@ function exitGymMapMode() {
   if (gymMap) gymMap.setVisible(false);
   setGymSceneVisible(true);
 
-  if (savedGymFov !== null) {
-    camera.fov = savedGymFov;
+  if (savedGymState) {
+    scene.environment = savedGymState.environment;
+    scene.environmentIntensity = savedGymState.environmentIntensity;
+    scene.background = savedGymState.background;
+    if (scene.fog && savedGymState.fogColor) {
+      scene.fog.color.copy(savedGymState.fogColor);
+      scene.fog.density = savedGymState.fogDensity;
+    }
+    camera.fov = savedGymState.fov;
+    camera.near = savedGymState.near;
+    camera.far = savedGymState.far;
+    camera.position.copy(savedGymState.camPos);
+    controls.target.copy(savedGymState.ctrlTarget);
     camera.updateProjectionMatrix();
-    savedGymFov = null;
-  }
 
-  scene.background = new THREE.Color(0x101318);
-  if (savedGymFog && scene.fog) {
-    scene.fog.color.copy(savedGymFog.color);
-    scene.fog.density = savedGymFog.density;
+    renderer.toneMappingExposure = savedGymState.toneMappingExposure;
+    if (post && post.cinemaPass) {
+      post.cinemaPass.uniforms.uExposure.value = savedGymState.postExposure;
+      post.cinemaPass.uniforms.uNear.value = savedGymState.near;
+      post.cinemaPass.uniforms.uFar.value = savedGymState.far;
+    }
+    if (post && post.bloomPass) {
+      post.bloomPass.strength = savedGymState.bloomStrength;
+    }
+    renderer.shadowMap.autoUpdate = savedGymState.shadowAutoUpdate;
+    renderer.shadowMap.needsUpdate = true;
+    savedGymState = null;
+  } else {
+    scene.background = new THREE.Color(0x101318);
   }
   controls.enabled = true;
 }
 
 function selectGymBranch(newIdx) {
   const total = GYM_LOCATIONS.length;
+  const prevIdx = activeBranchIndex;
   activeBranchIndex = ((newIdx % total) + total) % total;
   updateGymMapHud();
   if (!gymMapMode) {
@@ -581,7 +640,14 @@ function selectGymBranch(newIdx) {
     return;
   }
   const pose = getGymMapCameraPose(activeBranchIndex);
-  startCameraTransition(pose.pos, pose.target, 1.65, false);
+  if (scene.fog) {
+    scene.fog.density = 0.0095 * Math.min(1, 29.8 / pose.distance);
+  }
+  const prevLoc = GYM_LOCATIONS[prevIdx] || GYM_LOCATIONS[0];
+  const nextLoc = GYM_LOCATIONS[activeBranchIndex] || GYM_LOCATIONS[0];
+  const dist = Math.hypot(nextLoc.coords.x - prevLoc.coords.x, nextLoc.coords.z - prevLoc.coords.z);
+  const arcHeight = dist > 20 ? 9.0 : 0;
+  startCameraTransition(pose.pos, pose.target, dist > 20 ? 1.15 : 1.65, false, arcHeight);
 }
 
 function applyMapFiltersAndSearch() {
@@ -851,7 +917,7 @@ async function initScene() {
   mascot = buildRobotMascot(scene, textures);
   atmosphere = buildAtmosphere(scene, textures, gym, mobile);
   pricingWall = buildPricingWall(scene, gym, maxAniso);
-  gymMap = buildGymMap(scene);
+  gymMap = buildGymMap(scene, renderer);
   gymRefs = { gym, floor, equipment, mascot, atmosphere, pricingWall };
   updatePricingHud();
   updateGymMapHud();
@@ -996,6 +1062,9 @@ function startRenderLoop() {
         // Subtle mid-slide pull-back -> gentle zoom-in onto active pricing screen
         camera.position.z -= Math.sin(transition.t * Math.PI) * 0.22;
       }
+      if (transition.mapArcHeight) {
+        camera.position.y += Math.sin(transition.t * Math.PI) * transition.mapArcHeight;
+      }
       controls.target.lerpVectors(transition.startTarget, transition.endTarget, ease);
       if (transition.t >= 1) transition = null;
     }
@@ -1018,7 +1087,8 @@ function startRenderLoop() {
         if (mapBadgeProjVec.z < 1) {
           const sx = (mapBadgeProjVec.x * 0.5 + 0.5) * window.innerWidth;
           const rawSy = (-mapBadgeProjVec.y * 0.5 + 0.5) * window.innerHeight;
-          const sy = Math.max(156, Math.min(window.innerHeight - 220, rawSy));
+          const minSy = isPortraitMobile() ? 184 : 188;
+          const sy = Math.max(minSy, Math.min(window.innerHeight - 250, rawSy));
           mapFloatingBadgeEl.style.left = `${sx.toFixed(1)}px`;
           mapFloatingBadgeEl.style.top = `${sy.toFixed(1)}px`;
           mapFloatingBadgeEl.style.opacity = '1';

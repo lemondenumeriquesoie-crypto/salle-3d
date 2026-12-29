@@ -90,8 +90,8 @@
       <div class="map-top-bar">
         <div class="map-pills-row" role="group" aria-label="Filtres carte 3D">
           <button id="btn-map-mode3d" class="map-pill active" type="button">Carte 3D</button>
-          <button id="btn-map-salles" class="map-pill" type="button">Salles ▾</button>
-          <button id="btn-map-activites" class="map-pill" type="button">Activités ▾</button>
+          <button id="btn-map-salles" class="map-pill" type="button">Salles</button>
+          <button id="btn-map-activites" class="map-pill" type="button">Activités</button>
           <button id="btn-map-247" class="map-pill active" type="button">24/7</button>
           <button id="btn-map-search-toggle" class="map-search-btn" type="button" aria-label="Rechercher">🔍</button>
         </div>
@@ -108,18 +108,31 @@
         </div>
       </div>
 
-      <!-- Badge flottant 3D -> 2D avec ornements HUD tech discrets -->
+      <!-- Badge flottant 3D -> 2D avec ornements HUD tech dorés -->
       <div id="map-floating-badge" class="map-floating-badge" aria-hidden="true">
-        <svg class="map-hud-arcs" viewBox="0 0 260 88" fill="none" aria-hidden="true">
-          <path d="M 18 14 A 24 24 0 0 0 6 34" stroke="rgba(255,210,130,0.45)" stroke-width="1.2" />
-          <path d="M 242 74 A 24 24 0 0 0 254 54" stroke="rgba(255,210,130,0.45)" stroke-width="1.2" />
-          <line x1="12" y1="40" x2="12" y2="48" stroke="rgba(255,210,130,0.35)" stroke-width="1" />
-          <line x1="248" y1="40" x2="248" y2="48" stroke="rgba(255,210,130,0.35)" stroke-width="1" />
+        <svg class="map-hud-arcs" viewBox="0 0 320 116" fill="none" aria-hidden="true">
+          <!-- Double arc supérieur droit + cercle satellite -->
+          <path d="M 244 26 A 32 32 0 0 1 294 28" stroke="rgba(245,185,85,0.55)" stroke-width="1.2" />
+          <path d="M 250 31 A 24 24 0 0 1 288 33" stroke="rgba(245,185,85,0.38)" stroke-width="1.0" />
+          <circle cx="298" cy="20" r="3.2" stroke="rgba(245,185,85,0.68)" stroke-width="1.1" />
+          <!-- 4 tirets verticaux de télémétrie (gauche) -->
+          <line x1="16" y1="42" x2="16" y2="47" stroke="rgba(245,185,85,0.48)" stroke-width="1.1" />
+          <line x1="16" y1="51" x2="16" y2="56" stroke="rgba(245,185,85,0.48)" stroke-width="1.1" />
+          <line x1="16" y1="60" x2="16" y2="65" stroke="rgba(245,185,85,0.48)" stroke-width="1.1" />
+          <line x1="16" y1="69" x2="16" y2="74" stroke="rgba(245,185,85,0.48)" stroke-width="1.1" />
+          <!-- Arc inférieur gauche symétrique + 2 fins traits horizontaux de visée -->
+          <path d="M 30 78 A 28 28 0 0 0 68 96" stroke="rgba(245,185,85,0.48)" stroke-width="1.15" />
+          <line x1="10" y1="88" x2="26" y2="88" stroke="rgba(245,185,85,0.42)" stroke-width="1.0" />
+          <line x1="292" y1="86" x2="310" y2="86" stroke="rgba(245,185,85,0.42)" stroke-width="1.0" />
         </svg>
         <div class="map-badge-pill">
           <div id="map-badge-title" class="map-badge-title">PLATEAU MONT-ROYAL • 24/7</div>
           <div id="map-badge-sub" class="map-badge-sub">
-            <span class="map-dot-live"></span> OUVERT <span class="map-sep">|</span> <span class="map-star">★</span> 4.9 (1.2k) <span class="map-sep">|</span> 📍 1.2 km
+            <span class="map-status-live"><span class="map-dot-live"></span> OUVERT</span>
+            <span class="map-sep">•</span>
+            <span class="map-rating-stars"><span class="map-star">★</span> 4.9 <span class="map-star">★</span> <span class="map-rev">(1.2k)</span></span>
+            <span class="map-sep">•</span>
+            <span class="map-dist">📍 1.2 km</span>
           </div>
         </div>
       </div>
@@ -137,9 +150,9 @@
           <h2 id="map-modal-title">Gym Plateau Mont-Royal</h2>
           <p id="map-modal-addr" class="subscribe-sub">4200 av. du Mont-Royal Est, Montréal</p>
           <div class="map-modal-floors">
-            <div><strong>Étage 1 :</strong> Accueil, 5 tapis de course, cardio</div>
-            <div><strong>Étage 2 :</strong> Cages à squat, haltères, miroirs LED</div>
-            <div><strong>Étage 3 :</strong> Mezzanine fonctionnelle &amp; récupération</div>
+            <div><strong>Étage 1 :</strong> Accueil, 8 tapis de course, vélos &amp; cardio</div>
+            <div><strong>Étage 2 :</strong> 3 Power Racks, haltères, bancs, poulie &amp; miroirs LED</div>
+            <div><strong>Étage 3 :</strong> Mezzanine cardio, kettlebells &amp; toit-terrasse</div>
           </div>
           <p id="map-modal-hours" class="subscribe-sub">Ouvert 24/7 · Accès biométrique</p>
           <div class="subscribe-actions">
