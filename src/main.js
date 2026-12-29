@@ -24,6 +24,7 @@ import { buildAtmosphere } from './atmosphere.js';
 import { createPostProcessing } from './postprocessing.js';
 import { createConstructionDirector } from './construction.js';
 import { buildPricingWall, PRICING_PLANS } from './pricingWall.js';
+import { buildGymMap, GYM_LOCATIONS } from './gymMap.js';
 
 const urlParams = new URLSearchParams(window.location.search);
 const isStillMode = urlParams.get('still') === '1';
@@ -327,7 +328,12 @@ function goToPreset(name, instant = false) {
     enterPricingMode(activePlanIndex, instant);
     return;
   }
+  if (name === 'gyms') {
+    enterGymMapMode(activeBranchIndex, instant);
+    return;
+  }
   exitPricingMode();
+  exitGymMapMode();
   presets = getCameraPresets();
   const p = presets[name] || presets.corridor;
   if (instant) {
@@ -341,6 +347,177 @@ function goToPreset(name, instant = false) {
   }
   setActiveNavButton(name);
 }
+
+// --- GYM MAP 3D ("TROUVER MON GYM") CONTROLLER ---
+let gymMap = null;
+let gymMapMode = false;
+let activeBranchIndex = 0;
+let gymRefs = null; // { gym, floor, equipment, mascot, atmosphere, pricingWall }
+let savedGymFog = null;
+
+const gymMapHudEl = document.getElementById('gym-map-hud');
+const mapCountPillEl = document.getElementById('map-count-pill');
+const mapSearchInputEl = document.getElementById('map-search-input');
+const mapFilterPills = Array.from(document.querySelectorAll('.map-filter-pill'));
+const mapFloatingBadgeEl = document.getElementById('map-floating-badge');
+const mapBadgeTitleEl = document.getElementById('map-badge-title');
+const mapBadgeSubEl = document.getElementById('map-badge-sub');
+const mapCardNameEl = document.getElementById('map-card-name');
+const mapCardAddrEl = document.getElementById('map-card-addr');
+const mapCardBadgesEl = document.getElementById('map-card-badges');
+const mapCardInfoEl = document.getElementById('map-card-info');
+const btnMapSubscribe = document.getElementById('btn-map-subscribe');
+const btnMapGmaps = document.getElementById('btn-map-gmaps');
+const btnMapPrev = document.getElementById('btn-map-prev');
+const btnMapNext = document.getElementById('btn-map-next');
+const mapDotsEl = document.getElementById('map-dots');
+const mapBadgeProjVec = new THREE.Vector3();
+
+function getGymMapCameraPose(branchIndex) {
+  const loc = GYM_LOCATIONS[branchIndex] || GYM_LOCATIONS[0];
+  const [gx, gz] = loc.coords;
+  const portrait = isPortraitMobile();
+  return {
+    pos: new THREE.Vector3(gx + (portrait ? 7.5 : 8.5), portrait ? 10.5 : 9.5, gz + (portrait ? 12.5 : 11.5)),
+    target: new THREE.Vector3(gx, 1.2, gz + 0.8)
+  };
+}
+
+function renderMapDots() {
+  if (!mapDotsEl) return;
+  mapDotsEl.innerHTML = '';
+  GYM_LOCATIONS.forEach((loc, idx) => {
+    const dot = document.createElement('button');
+    dot.type = 'button';
+    dot.className = `pricing-dot${idx === activeBranchIndex ? ' active' : ''}`;
+    dot.setAttribute('aria-label', loc.name);
+    dot.title = loc.name;
+    dot.addEventListener('click', () => selectGymBranch(idx));
+    mapDotsEl.appendChild(dot);
+  });
+}
+
+function updateGymMapHud() {
+  const loc = GYM_LOCATIONS[activeBranchIndex] || GYM_LOCATIONS[0];
+  if (mapBadgeTitleEl) mapBadgeTitleEl.textContent = `🏋️ ${loc.tag}`;
+  if (mapBadgeSubEl) {
+    mapBadgeSubEl.innerHTML = `<span class="map-dot-live"></span> OUVERT · ★ ${loc.rating} (${loc.reviews}) · ${loc.distance}`;
+  }
+  if (mapCardNameEl) mapCardNameEl.textContent = loc.name;
+  if (mapCardAddrEl) mapCardAddrEl.textContent = loc.address;
+  if (mapCardInfoEl) mapCardInfoEl.textContent = loc.info;
+  if (mapCardBadgesEl) {
+    mapCardBadgesEl.innerHTML = loc.badges.map((b) => `<span class="map-mini-badge">${b}</span>`).join('');
+  }
+  if (btnMapGmaps) {
+    btnMapGmaps.href = `https://www.google.com/maps/search/?api=1&query=${loc.mapsQuery}`;
+  }
+  if (btnMapPrev) btnMapPrev.disabled = activeBranchIndex <= 0;
+  if (btnMapNext) btnMapNext.disabled = activeBranchIndex >= GYM_LOCATIONS.length - 1;
+  renderMapDots();
+}
+
+function setGymSceneVisible(visible) {
+  if (!gymRefs) return;
+  const { gym, floor, equipment, mascot, atmosphere, pricingWall } = gymRefs;
+  if (gym && gym.group) gym.group.visible = visible;
+  if (floor && floor.reflector) floor.reflector.visible = visible;
+  if (floor && floor.shadowFloor) floor.shadowFloor.visible = visible;
+  if (equipment && equipment.group) equipment.group.visible = visible;
+  if (mascot && mascot.root) mascot.root.visible = visible;
+  if (atmosphere && atmosphere.group) atmosphere.group.visible = visible;
+  if (pricingWall && pricingWall.group) pricingWall.group.visible = visible;
+}
+
+function enterGymMapMode(branchIdx = activeBranchIndex, instant = false) {
+  if (construction && construction.isActive()) {
+    construction.finishImmediately();
+  }
+  exitPricingMode();
+  gymMapMode = true;
+  activeBranchIndex = THREE.MathUtils.clamp(branchIdx, 0, GYM_LOCATIONS.length - 1);
+  controls.enabled = false;
+  setActiveNavButton('gyms');
+
+  setGymSceneVisible(false);
+  if (gymMap) gymMap.setVisible(true);
+  if (!savedGymFog && scene.fog) {
+    savedGymFog = { color: scene.fog.color.clone(), density: scene.fog.density };
+  }
+  scene.background = new THREE.Color(0x07080a);
+  if (scene.fog) {
+    scene.fog.color.setHex(0x07080a);
+    scene.fog.density = 0.018;
+  }
+
+  if (gymMapHudEl) gymMapHudEl.classList.add('visible');
+  updateGymMapHud();
+
+  const pose = getGymMapCameraPose(activeBranchIndex);
+  if (instant) {
+    camera.position.copy(pose.pos);
+    controls.target.copy(pose.target);
+    camera.lookAt(controls.target);
+    transition = null;
+  } else {
+    startCameraTransition(pose.pos, pose.target, 1.35, false);
+  }
+}
+
+function exitGymMapMode() {
+  if (!gymMapMode && (!gymMapHudEl || !gymMapHudEl.classList.contains('visible'))) return;
+  gymMapMode = false;
+  if (gymMapHudEl) gymMapHudEl.classList.remove('visible');
+  if (gymMap) gymMap.setVisible(false);
+  setGymSceneVisible(true);
+
+  scene.background = new THREE.Color(0x101318);
+  if (savedGymFog && scene.fog) {
+    scene.fog.color.copy(savedGymFog.color);
+    scene.fog.density = savedGymFog.density;
+  }
+  controls.enabled = true;
+}
+
+function selectGymBranch(newIdx) {
+  activeBranchIndex = THREE.MathUtils.clamp(newIdx, 0, GYM_LOCATIONS.length - 1);
+  updateGymMapHud();
+  if (!gymMapMode) {
+    enterGymMapMode(activeBranchIndex, false);
+    return;
+  }
+  const pose = getGymMapCameraPose(activeBranchIndex);
+  startCameraTransition(pose.pos, pose.target, 1.65, false);
+}
+
+function applyMapFiltersAndSearch() {
+  const q = (mapSearchInputEl ? mapSearchInputEl.value : '').trim().toLowerCase();
+  const activeFilters = mapFilterPills.filter((p) => p.classList.contains('active')).map((p) => p.dataset.filter);
+  const matches = GYM_LOCATIONS.map((loc, idx) => ({ loc, idx })).filter(({ loc }) => {
+    const filterOk = activeFilters.every((f) => Boolean(loc[f]));
+    const searchOk = !q || `${loc.name} ${loc.address} ${loc.tag} ${loc.info}`.toLowerCase().includes(q);
+    return filterOk && searchOk;
+  });
+  if (mapCountPillEl) {
+    mapCountPillEl.textContent = `${matches.length} succursale${matches.length > 1 ? 's' : ''}`;
+  }
+  if (matches.length > 0 && !matches.some((m) => m.idx === activeBranchIndex)) {
+    selectGymBranch(matches[0].idx);
+  }
+}
+
+if (mapSearchInputEl) {
+  mapSearchInputEl.addEventListener('input', applyMapFiltersAndSearch);
+}
+mapFilterPills.forEach((pill) => {
+  pill.addEventListener('click', () => {
+    pill.classList.toggle('active');
+    applyMapFiltersAndSearch();
+  });
+});
+if (btnMapPrev) btnMapPrev.addEventListener('click', () => selectGymBranch(activeBranchIndex - 1));
+if (btnMapNext) btnMapNext.addEventListener('click', () => selectGymBranch(activeBranchIndex + 1));
+if (btnMapSubscribe) btnMapSubscribe.addEventListener('click', openSubscribeModal);
 
 controls.addEventListener('start', () => {
   if (!pricingMode) transition = null;
@@ -360,6 +537,34 @@ function handleGestureEnd(endX, endY, isTouch = false) {
   gestureStart = null;
 
   if (subModalEl && !subModalEl.hidden) return;
+
+  if (gymMapMode) {
+    // Horizontal swipe switches between branches
+    if (absX > 44 && absX > absY * 1.15) {
+      if (dx < 0) selectGymBranch(activeBranchIndex + 1);
+      else selectGymBranch(activeBranchIndex - 1);
+      return;
+    }
+
+    // Touch swipe DOWN exits Gyms map back to corridor
+    if (isTouch && dy > 80 && absY > absX * 1.45) {
+      goToPreset('corridor');
+      return;
+    }
+
+    // Direct click/tap on inactive branch pins
+    if (gymMap && absX < 8 && absY < 8) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      ndcPointer.x = ((endX - rect.left) / rect.width) * 2 - 1;
+      ndcPointer.y = -((endY - rect.top) / rect.height) * 2 + 1;
+      raycaster.setFromCamera(ndcPointer, camera);
+      const hits = raycaster.intersectObjects(gymMap.pinMeshes, false);
+      if (hits.length > 0 && typeof hits[0].object.userData.branchIndex === 'number') {
+        selectGymBranch(hits[0].object.userData.branchIndex);
+      }
+    }
+    return;
+  }
 
   if (!pricingMode) {
     // Touch swipe UP enters Mur des Tarifs 3D
@@ -409,7 +614,7 @@ rootEl.addEventListener('touchend', (e) => {
 
 rootEl.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch') return;
-  if (!pricingMode) return;
+  if (!pricingMode && !gymMapMode) return;
   gestureStart = { x: e.clientX, y: e.clientY, isTouch: false };
 });
 
@@ -420,13 +625,18 @@ rootEl.addEventListener('pointerup', (e) => {
 });
 
 window.addEventListener('keydown', (e) => {
-  if (!pricingMode) return;
+  if (!pricingMode && !gymMapMode) return;
   if (e.key === 'Escape') {
     if (subModalEl && !subModalEl.hidden) closeSubscribeModal();
     else goToPreset('corridor');
     return;
   }
   if (subModalEl && !subModalEl.hidden) return;
+  if (gymMapMode) {
+    if (e.key === 'ArrowRight') selectGymBranch(activeBranchIndex + 1);
+    else if (e.key === 'ArrowLeft') selectGymBranch(activeBranchIndex - 1);
+    return;
+  }
   if (e.key === 'ArrowRight') selectPricingPlan(activePlanIndex + 1);
   else if (e.key === 'ArrowLeft') selectPricingPlan(activePlanIndex - 1);
 });
@@ -525,7 +735,10 @@ async function initScene() {
   mascot = buildRobotMascot(scene, textures);
   atmosphere = buildAtmosphere(scene, textures, gym, mobile);
   pricingWall = buildPricingWall(scene, gym, maxAniso);
+  gymMap = buildGymMap(scene);
+  gymRefs = { gym, floor, equipment, mascot, atmosphere, pricingWall };
   updatePricingHud();
+  updateGymMapHud();
 
   setProgress(92, 'Calibration optique ACESFilmic et SSAO…');
   await yieldTick();
@@ -561,7 +774,10 @@ async function initScene() {
   }
   const btnBuild = document.getElementById('btn-build');
   if (btnBuild) {
-    btnBuild.addEventListener('click', () => exitPricingMode());
+    btnBuild.addEventListener('click', () => {
+      exitPricingMode();
+      exitGymMapMode();
+    });
   }
   const btnBuildSkip = document.getElementById('btn-build-skip');
   if (btnBuildSkip) {
@@ -573,6 +789,8 @@ async function initScene() {
     construction.start(startSec, true);
   } else if (initialView === 'pricing') {
     enterPricingMode(activePlanIndex, true);
+  } else if (initialView === 'gyms') {
+    enterGymMapMode(activeBranchIndex, true);
   } else {
     goToPreset(initialView || 'corridor', true);
   }
@@ -586,6 +804,12 @@ async function initScene() {
     selectPricingPlan,
     getActivePlanIndex: () => activePlanIndex,
     isPricingMode: () => pricingMode,
+    enterGymMapMode,
+    exitGymMapMode,
+    selectGymBranch,
+    getActiveBranchIndex: () => activeBranchIndex,
+    isGymMapMode: () => gymMapMode,
+    gymMap,
     construction,
     pricingWall,
     camera,
@@ -663,14 +887,34 @@ function startRenderLoop() {
     if (pricingMode) {
       if (slideArcTimer > 0) slideArcTimer = Math.max(0, slideArcTimer - delta);
       camera.lookAt(controls.target);
+    } else if (gymMapMode) {
+      camera.lookAt(controls.target);
     } else {
       controls.update();
       resolveCameraCollisions(camera.position, controls.target);
     }
 
-    if (mascot) mascot.update(elapsed, delta);
-    if (atmosphere) atmosphere.update(elapsed);
-    if (pricingWall) pricingWall.update(delta, activePlanIndex, pricingMode);
+    if (gymMapMode && gymMap) {
+      gymMap.update(delta, activeBranchIndex);
+      if (mapFloatingBadgeEl) {
+        gymMap.getActiveTopWorldPos(activeBranchIndex, mapBadgeProjVec);
+        mapBadgeProjVec.project(camera);
+        if (mapBadgeProjVec.z < 1) {
+          const sx = (mapBadgeProjVec.x * 0.5 + 0.5) * window.innerWidth;
+          const rawSy = (-mapBadgeProjVec.y * 0.5 + 0.5) * window.innerHeight;
+          const sy = Math.max(156, Math.min(window.innerHeight - 220, rawSy));
+          mapFloatingBadgeEl.style.left = `${sx.toFixed(1)}px`;
+          mapFloatingBadgeEl.style.top = `${sy.toFixed(1)}px`;
+          mapFloatingBadgeEl.style.opacity = '1';
+        } else {
+          mapFloatingBadgeEl.style.opacity = '0';
+        }
+      }
+    } else {
+      if (mascot) mascot.update(elapsed, delta);
+      if (atmosphere) atmosphere.update(elapsed);
+      if (pricingWall) pricingWall.update(delta, activePlanIndex, pricingMode);
+    }
 
     if (post) {
       const focusDist = camera.position.distanceTo(controls.target);

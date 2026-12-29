@@ -84,6 +84,60 @@
       </div>
     </div>
 
+    <!-- HUD "Trouver mon gym" (Carte 3D à blocs — visible uniquement en mode Gyms) -->
+    <section id="gym-map-hud" class="gym-map-hud" aria-live="polite" aria-label="Trouver mon gym FORGE.14">
+      <div class="map-top-panel">
+        <div class="map-title-row">
+          <h2>Trouver mon gym</h2>
+          <span id="map-count-pill" class="map-count-pill">5 succursales</span>
+        </div>
+        <div class="map-search-wrap">
+          <span class="map-search-icon" aria-hidden="true">🔍</span>
+          <input id="map-search-input" class="map-search-input" type="search" placeholder="Adresse, code postal ou ville (ex. Laval, McGill…)" autocomplete="off" />
+        </div>
+        <div class="map-filters" role="group" aria-label="Filtres rapides">
+          <button class="map-filter-pill active" data-filter="is247" type="button">✓ 24/7</button>
+          <button class="map-filter-pill" data-filter="hasPlatine" type="button">Zone Platine</button>
+          <button class="map-filter-pill" data-filter="hasSauna" type="button">Sauna</button>
+          <button class="map-filter-pill" data-filter="hasParking" type="button">Stationnement</button>
+        </div>
+      </div>
+
+      <!-- Badge flottant projeté 3D -> 2D au-dessus du bâtiment actif -->
+      <div id="map-floating-badge" class="map-floating-badge" aria-hidden="true">
+        <div class="map-badge-pill">
+          <div id="map-badge-title" class="map-badge-title">🏋️ MCGILL • 24/7</div>
+          <div id="map-badge-sub" class="map-badge-sub">
+            <span class="map-dot-live"></span> OUVERT · ★ 4.9 (1.2k) · 1.2 km
+          </div>
+        </div>
+        <div class="map-badge-stem"></div>
+      </div>
+
+      <!-- Fiche succursale en bas avec swipe & Google Maps -->
+      <div class="map-bottom-card">
+        <div class="map-card-header">
+          <div>
+            <h3 id="map-card-name">MONTRÉAL CENTRE-VILLE (MCGILL)</h3>
+            <p id="map-card-addr" class="map-card-addr">625 rue Ste-Catherine Ouest</p>
+          </div>
+          <div id="map-card-badges" class="map-card-badges"></div>
+        </div>
+        <p id="map-card-info" class="map-card-info">• 1.2 km • Équipements premium • Cours virtuels</p>
+        <div class="map-card-actions">
+          <button id="btn-map-subscribe" class="pricing-cta map-sub-btn" type="button">Je m'abonne</button>
+          <a id="btn-map-gmaps" class="map-gmaps-btn" href="https://www.google.com/maps/search/?api=1&query=625+Rue+Sainte-Catherine+Ouest,+Montréal,+QC" target="_blank" rel="noopener noreferrer">
+            Google Maps →
+          </a>
+        </div>
+        <div class="map-card-nav">
+          <button id="btn-map-prev" class="pricing-nav-arrow" type="button" aria-label="Succursale précédente">‹</button>
+          <div id="map-dots" class="pricing-dots" role="tablist" aria-label="Succursales FORGE.14"></div>
+          <button id="btn-map-next" class="pricing-nav-arrow" type="button" aria-label="Succursale suivante">›</button>
+        </div>
+      </div>
+    </section>
+
     <!-- Barre discrète du mode Construction (visible uniquement pendant l'assemblage) -->
     <section id="build-hud" class="build-hud" aria-live="polite" aria-label="Avancement de la construction">
       <div class="build-row">
@@ -104,7 +158,7 @@
       </div>
     </section>
 
-    <nav class="hud-bottom" aria-label="Contrôles de caméra, tarifs et construction">
+    <nav class="hud-bottom" aria-label="Contrôles de caméra, tarifs, gyms et construction">
       <div class="controls-pill">
         <button class="ctrl-btn active" data-cam="corridor" type="button" title="Perspective complète de la salle">
           Allée
@@ -117,6 +171,9 @@
         </button>
         <button class="ctrl-btn" data-cam="pricing" type="button" title="Mur des Tarifs 3D — forfaits FORGE.14">
           Tarifs
+        </button>
+        <button class="ctrl-btn" data-cam="gyms" type="button" title="Trouver mon gym — Carte 3D des succursales">
+          Gyms
         </button>
         <button class="ctrl-btn" data-cam="hero" type="button" title="Vue principale sur la mascotte devant FORGE.14">
           Portrait
