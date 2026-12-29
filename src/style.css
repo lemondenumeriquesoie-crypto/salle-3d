@@ -667,6 +667,280 @@ body {
   background: rgba(255, 255, 255, 0.04);
 }
 
+/* Gym Map 3D HUD ("Trouver mon gym") */
+.gym-map-hud {
+  position: fixed;
+  inset: 0;
+  z-index: 11;
+  pointer-events: none;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.3s ease, visibility 0.3s ease;
+}
+
+.gym-map-hud.visible {
+  opacity: 1;
+  visibility: visible;
+}
+
+.map-top-panel {
+  position: fixed;
+  top: 74px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(480px, calc(100vw - 24px));
+  padding: 12px 14px;
+  background: rgba(15, 17, 22, 0.76);
+  border: 1px solid rgba(245, 166, 35, 0.28);
+  border-radius: 16px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+  pointer-events: auto;
+}
+
+.map-title-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+
+.map-title-row h2 {
+  font-size: 0.96rem;
+  font-weight: 800;
+  letter-spacing: 0.03em;
+  color: #ffffff;
+}
+
+.map-count-pill {
+  font-size: 0.66rem;
+  font-weight: 600;
+  color: #ffb84d;
+  background: rgba(245, 166, 35, 0.14);
+  border: 1px solid rgba(245, 166, 35, 0.32);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+
+.map-search-wrap {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 11px;
+  background: rgba(8, 10, 14, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  margin-bottom: 9px;
+}
+
+.map-search-icon {
+  font-size: 0.8rem;
+  opacity: 0.75;
+}
+
+.map-search-input {
+  width: 100%;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: #f4f6fa;
+  font-family: inherit;
+  font-size: 0.78rem;
+}
+
+.map-search-input::placeholder {
+  color: rgba(200, 210, 224, 0.52);
+}
+
+.map-filters {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.map-filters::-webkit-scrollbar {
+  display: none;
+}
+
+.map-filter-pill {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: rgba(236, 240, 248, 0.85);
+  font-family: inherit;
+  font-size: 0.68rem;
+  font-weight: 600;
+  padding: 5px 11px;
+  border-radius: 999px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.18s ease, color 0.18s ease, border-color 0.18s ease;
+}
+
+.map-filter-pill.active {
+  background: linear-gradient(135deg, #f5b951 0%, #d98a2b 100%);
+  color: #120d06;
+  border-color: rgba(255, 215, 140, 0.7);
+}
+
+.map-floating-badge {
+  position: fixed;
+  left: 50%;
+  top: 40%;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.map-badge-pill {
+  padding: 7px 12px;
+  background: rgba(15, 17, 22, 0.82);
+  border: 1px solid rgba(245, 166, 35, 0.55);
+  border-radius: 11px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  text-align: center;
+  white-space: nowrap;
+}
+
+.map-badge-title {
+  font-size: 0.74rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  color: #ffffff;
+}
+
+.map-badge-sub {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 0.66rem;
+  color: rgba(226, 232, 244, 0.86);
+  margin-top: 2px;
+}
+
+.map-dot-live {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #36d977;
+  box-shadow: 0 0 8px #36d977;
+}
+
+.map-badge-stem {
+  width: 2px;
+  height: 28px;
+  background: linear-gradient(180deg, rgba(255, 184, 77, 0.95), rgba(255, 184, 77, 0.1));
+}
+
+.map-bottom-card {
+  position: fixed;
+  bottom: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(460px, calc(100vw - 24px));
+  padding: 13px 15px 11px;
+  background: rgba(15, 17, 22, 0.82);
+  border: 1px solid rgba(245, 166, 35, 0.42);
+  border-radius: 16px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 14px 38px rgba(0, 0, 0, 0.6);
+  pointer-events: auto;
+}
+
+.map-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+#map-card-name {
+  font-size: 0.86rem;
+  font-weight: 800;
+  color: #ffffff;
+  letter-spacing: 0.03em;
+}
+
+.map-card-addr {
+  font-size: 0.72rem;
+  color: rgba(214, 222, 236, 0.76);
+  margin-top: 2px;
+}
+
+.map-card-badges {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.map-mini-badge {
+  font-size: 0.6rem;
+  font-weight: 700;
+  color: #ffcf82;
+  background: rgba(245, 166, 35, 0.14);
+  border: 1px solid rgba(245, 166, 35, 0.35);
+  padding: 2px 7px;
+  border-radius: 999px;
+  white-space: nowrap;
+}
+
+.map-card-info {
+  font-size: 0.7rem;
+  color: rgba(218, 226, 240, 0.82);
+  margin: 7px 0 10px;
+}
+
+.map-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.map-sub-btn {
+  flex: 1;
+  text-align: center;
+}
+
+.map-gmaps-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 9px 14px;
+  border-radius: 999px;
+  border: 1px solid rgba(245, 166, 35, 0.45);
+  background: rgba(255, 255, 255, 0.06);
+  color: #ffd38a;
+  font-size: 0.76rem;
+  font-weight: 700;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background 0.18s ease, border-color 0.18s ease;
+}
+
+.map-gmaps-btn:hover {
+  background: rgba(245, 166, 35, 0.18);
+  border-color: rgba(255, 190, 88, 0.75);
+}
+
+.map-card-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+}
+
 /* Mobile 390x844 adaptation */
 @media (max-width: 600px) {
   .pricing-hud {

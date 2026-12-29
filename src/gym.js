@@ -255,7 +255,7 @@ export function buildGymArchitecture(scene, textures, isMobile = false) {
     clipBias: 0.004,
     textureWidth: mirrorRes,
     textureHeight: mirrorRes,
-    color: 0xc8ccd2,
+    color: 0xd8dce4,
     multisample: 0
   });
   mirrorReflector.rotation.y = -Math.PI / 2;
@@ -281,24 +281,38 @@ export function buildGymArchitecture(scene, textures, isMobile = false) {
     wallsGroup.add(div);
   }
 
-  // Warm indirect LED cove strips behind top & bottom mirror edges
-  const mGlowTop = new THREE.Mesh(new THREE.BoxGeometry(0.025, 0.028, mirrorLen - 0.1), mirrorBacklightMat);
-  mGlowTop.position.set(mirrorX + 0.055, mirrorTop + 0.045, mirrorZMid);
+  // Reinforced warm amber LED cove strips (#ffaa33) licking the brick around the mirror perimeter
+  mirrorBacklightMat.color.setRGB(2.45, 1.62, 0.48);
+  const mGlowTop = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.036, mirrorLen + 0.06), mirrorBacklightMat);
+  mGlowTop.position.set(mirrorX + 0.055, mirrorTop + 0.048, mirrorZMid);
   const mGlowBot = mGlowTop.clone();
-  mGlowBot.position.y = mirrorBot - 0.045;
-  ledEmitGroup.add(mGlowTop, mGlowBot);
+  mGlowBot.position.y = mirrorBot - 0.048;
+  const mGlowLeft = new THREE.Mesh(new THREE.BoxGeometry(0.032, mirrorH + 0.12, 0.036), mirrorBacklightMat);
+  mGlowLeft.position.set(mirrorX + 0.055, mirrorY, mirrorZStart - 0.03);
+  const mGlowRight = mGlowLeft.clone();
+  mGlowRight.position.z = mirrorZEnd + 0.03;
+  ledEmitGroup.add(mGlowTop, mGlowBot, mGlowLeft, mGlowRight);
 
   // --- 6. "FORGE.14" OUTLINED NEON SIGN ON BACK BRICK WALL ---
+  const neonBackingMat = new THREE.MeshStandardMaterial({
+    color: 0x0d0e11,
+    roughness: 0.85,
+    metalness: 0.4
+  });
+  const neonBackingPlate = new THREE.Mesh(new THREE.BoxGeometry(3.85, 1.06, 0.06), neonBackingMat);
+  neonBackingPlate.position.set(0, 2.68, zBack + 0.032);
+  ledHousingGroup.add(neonBackingPlate);
+
   const neonRail = new THREE.Mesh(new THREE.BoxGeometry(3.45, 0.05, 0.04), darkSteelMat);
-  neonRail.position.set(0, 2.68, zBack + 0.04);
+  neonRail.position.set(0, 2.68, zBack + 0.058);
   ledHousingGroup.add(neonRail);
 
   const neonPlane = new THREE.Mesh(new THREE.PlaneGeometry(3.55, 0.88), neonSignMat);
-  neonPlane.position.set(0, 2.68, zBack + 0.08);
+  neonPlane.position.set(0, 2.68, zBack + 0.095);
   ledEmitGroup.add(neonPlane);
 
   const neonHalo = new THREE.Mesh(new THREE.PlaneGeometry(5.6, 2.2), neonHaloMat);
-  neonHalo.position.set(0, 2.68, zBack + 0.035);
+  neonHalo.position.set(0, 2.68, zBack + 0.066);
   ledEmitGroup.add(neonHalo);
 
   // --- 7. STEEL COLUMNS, 8 WARREN OPEN-WEB TRUSSES, PURLINS & TWIN HVAC DUCTS ---
@@ -615,7 +629,7 @@ export function buildGymArchitecture(scene, textures, isMobile = false) {
       ledEmitGroup.visible = lp > 0.10;
       ceilingLedMat.color.setRGB(2.45 * pCeil, 2.08 * pCeil, 1.52 * pCeil);
       spotLensMat.color.setRGB(2.4 * pCeil, 2.15 * pCeil, 1.72 * pCeil);
-      mirrorBacklightMat.color.setRGB(1.95 * pMirror, 1.38 * pMirror, 0.72 * pMirror);
+      mirrorBacklightMat.color.setRGB(2.45 * pMirror, 1.62 * pMirror, 0.48 * pMirror);
       neonSignMat.color.setRGB(1.65 * pNeon, 1.35 * pNeon, 0.92 * pNeon);
       neonHaloMat.opacity = 0.22 * pNeon;
 

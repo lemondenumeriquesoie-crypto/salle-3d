@@ -70,10 +70,10 @@ export function buildReflectiveFloor(scene, textures, isMobile = false) {
 
         vec2 tileUv = vTexUv * uRepeat;
 
-        // Hardware-linearized sRGB satin anthracite porcelain tile albedo
-        vec3 albedo = texture2D(tAlbedo, tileUv).rgb;
+        // Hardware-linearized sRGB satin anthracite porcelain tile albedo (lifted slightly from crushed black)
+        vec3 albedo = texture2D(tAlbedo, tileUv).rgb * 1.18 + vec3(0.008, 0.009, 0.011);
 
-        float rough = clamp(texture2D(tRoughness, tileUv).r, 0.45, 0.86);
+        float rough = clamp(texture2D(tRoughness, tileUv).r * 0.88, 0.42, 0.72);
         vec3 nMap = texture2D(tNormal, tileUv).xyz * 2.0 - 1.0;
 
         vec3 N = normalize(vec3(nMap.x * 0.24, 1.0, nMap.y * 0.24));
@@ -85,8 +85,8 @@ export function buildReflectiveFloor(scene, textures, isMobile = false) {
         float distortAmp = (0.0022 + rough * 0.0046) / (1.0 + distCam * 0.07);
         vec2 uv = baseUv + nMap.xy * distortAmp;
 
-        // Frosted satin reflection blur matching roughness 0.45-0.60
-        float blurRadius = (2.2 + rough * 7.5) * (1.0 + min(distCam, 12.0) * 0.04);
+        // Frosted satin reflection blur matching roughness 0.42-0.52
+        float blurRadius = (1.8 + rough * 6.5) * (1.0 + min(distCam, 12.0) * 0.04);
         vec2 stepUv = uTexelSize * blurRadius;
 
         vec3 refl = safeRefl(uv) * 0.24;
@@ -99,10 +99,10 @@ export function buildReflectiveFloor(scene, textures, isMobile = false) {
         refl += safeRefl(uv + vec2( stepUv.x, -stepUv.y) * 0.85) * 0.075;
         refl += safeRefl(uv + vec2(-stepUv.x, -stepUv.y) * 0.85) * 0.075;
 
-        float smoothness = clamp(1.0 - rough, 0.15, 0.58);
-        float F0 = 0.04;
-        float fresnel = F0 + (1.0 - F0) * pow(1.0 - NdotV, 4.5);
-        float reflWeight = clamp(fresnel * (0.28 + smoothness * 0.65), 0.04, 0.34) * smoothstep(0.15, 0.95, uReveal);
+        float smoothness = clamp(1.0 - rough, 0.18, 0.62);
+        float F0 = 0.052;
+        float fresnel = F0 + (1.0 - F0) * pow(1.0 - NdotV, 4.2);
+        float reflWeight = clamp(fresnel * (0.34 + smoothness * 0.68), 0.05, 0.38) * smoothstep(0.15, 0.95, uReveal);
 
         // Cool soft daylight wash from the 5 tall left factory windows
         float leftDaylight = smoothstep(3.5, -5.0, vWorldPos.x) * (0.55 + 0.45 * smoothstep(-16.0, 4.0, vWorldPos.z));
