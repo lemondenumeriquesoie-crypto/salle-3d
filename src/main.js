@@ -2,7 +2,10 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import {
   createFloorTextures,
-  createConcreteWallTextures,
+  createBrickWallTextures,
+  createWoodPlankTextures,
+  createNeonSignTexture,
+  createWindowGlassTexture,
   createLeatherTextures,
   createRibbedKnitTextures,
   createHelmetTextures,
@@ -20,10 +23,11 @@ import { buildRobotMascot } from './mascot.js';
 import { buildAtmosphere } from './atmosphere.js';
 import { createPostProcessing } from './postprocessing.js';
 import { createConstructionDirector } from './construction.js';
+import { buildPricingWall, PRICING_PLANS } from './pricingWall.js';
 
 const urlParams = new URLSearchParams(window.location.search);
 const isStillMode = urlParams.get('still') === '1';
-const initialView = urlParams.get('view') || 'hero';
+const initialView = urlParams.get('view') || 'corridor';
 const autoBuild = urlParams.get('build') === '1';
 const buildAtParam = urlParams.has('buildAt') ? parseFloat(urlParams.get('buildAt')) : null;
 
@@ -48,97 +52,404 @@ const renderer = new THREE.WebGLRenderer({
 const mobile = isPortraitMobile();
 function computePixelRatio() {
   const dpr = window.devicePixelRatio || 1;
-  if (window.innerWidth >= 1600) return Math.min(dpr, 1.0);
-  return Math.min(dpr, isPortraitMobile() ? 1.5 : 1.35);
+  if (window.innerWidth >= 2200) return Math.min(dpr, 1.5);
+  return Math.min(dpr, 1.75);
 }
 renderer.setPixelRatio(computePixelRatio());
 renderer.setSize(window.innerWidth, window.innerHeight);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
-// ACES Filmic tone mapping is performed cleanly once in the final Cinema ShaderPass
+// Official ACESFilmicToneMapping is applied cleanly once in the final Cinema ShaderPass
 renderer.toneMapping = THREE.NoToneMapping;
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-// Static shadow updates prevent per-frame shadow texel swimming / flicker
 renderer.shadowMap.autoUpdate = false;
 renderer.shadowMap.needsUpdate = true;
 rootEl.appendChild(renderer.domElement);
 
-// --- SCENE & 24MM FULL-FRAME CINEMA CAMERA ---
+// --- SCENE & ARCHITECTURAL CAMERA ---
 const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0a0c10);
+scene.background = new THREE.Color(0x101318);
 
 const camera = new THREE.PerspectiveCamera(
-  mobile ? 56 : 52,
+  mobile ? 56 : 50,
   window.innerWidth / window.innerHeight,
-  0.08,
-  55
+  0.10,
+  52
 );
 
 function getCameraPresets() {
   const portrait = isPortraitMobile();
   return {
-    hero: {
-      pos: portrait ? new THREE.Vector3(0.0, 0.72, 2.75) : new THREE.Vector3(0.0, 0.68, 2.42),
-      target: portrait ? new THREE.Vector3(0.0, 0.54, 0.0) : new THREE.Vector3(0.0, 0.56, 0.0)
-    },
     corridor: {
-      pos: portrait ? new THREE.Vector3(0.0, 1.05, 5.1) : new THREE.Vector3(0.0, 0.96, 4.45),
-      target: new THREE.Vector3(0.0, 0.78, -2.2)
+      // Distance ~7.7–8.0m (safely inside OrbitControls maxDistance 9.5) facing dead-center down aisle to FORGE.14
+      pos: portrait ? new THREE.Vector3(0.0, 1.54, 6.15) : new THREE.Vector3(0.0, 1.50, 5.85),
+      target: new THREE.Vector3(0.0, 1.52, -1.85)
     },
     cardio: {
-      pos: new THREE.Vector3(-1.35, 1.25, 3.85),
-      target: new THREE.Vector3(-3.8, 0.92, -3.5)
+      pos: new THREE.Vector3(0.45, 1.42, 4.6),
+      target: new THREE.Vector3(-3.25, 0.92, -3.5)
     },
     weights: {
-      pos: new THREE.Vector3(1.35, 1.22, 3.85),
-      target: new THREE.Vector3(3.85, 0.85, -3.5)
+      pos: new THREE.Vector3(-0.55, 1.45, 4.4),
+      target: new THREE.Vector3(3.45, 1.12, -3.5)
+    },
+    hero: {
+      pos: portrait ? new THREE.Vector3(0.0, 0.80, -12.05) : new THREE.Vector3(0.0, 0.78, -12.35),
+      target: new THREE.Vector3(0.0, 0.62, -14.8)
     }
   };
 }
 
 let presets = getCameraPresets();
-camera.position.copy(presets.hero.pos);
+camera.position.copy(presets.corridor.pos);
 
-// --- ORBIT CONTROLS (360° drag + zoom) ---
+// --- ORBIT CONTROLS WITH STRICT COLLISION BLOCKING ---
 const controls = new OrbitControls(camera, renderer.domElement);
-controls.target.copy(presets.hero.target);
+controls.target.copy(presets.corridor.target);
 controls.enableDamping = true;
 controls.dampingFactor = 0.065;
-controls.enablePan = false;
-controls.minDistance = 1.15;
-controls.maxDistance = 8.6;
-controls.minPolarAngle = 0.24;
-controls.maxPolarAngle = Math.PI * 0.492;
-controls.rotateSpeed = 0.68;
-controls.zoomSpeed = 0.85;
+controls.enablePan = true;
+controls.screenSpacePanning = true;
+controls.panSpeed = 0.60;
+controls.minDistance = 1.25;
+controls.maxDistance = 9.5;
+controls.minPolarAngle = 0.30;
+controls.maxPolarAngle = Math.PI * 0.54;
+controls.rotateSpeed = 0.65;
+controls.zoomSpeed = 0.80;
 controls.update();
 
-let transition = null;
-function goToPreset(name, instant = false) {
-  presets = getCameraPresets();
-  const p = presets[name] || presets.hero;
-  if (instant) {
-    camera.position.copy(p.pos);
-    controls.target.copy(p.target);
-    controls.update();
-    transition = null;
-  } else {
-    transition = {
-      startPos: camera.position.clone(),
-      endPos: p.pos.clone(),
-      startTarget: controls.target.clone(),
-      endTarget: p.target.clone(),
-      t: 0
-    };
+// Inner room collision bounds & 3D machine/rack AABBs (with 0.34m camera buffer)
+const ROOM_BOUNDS = {
+  minX: -4.6,
+  maxX: 4.6,
+  minY: 0.42,
+  maxY: 4.35,
+  minZ: -16.6,
+  maxZ: 8.6
+};
+
+const COLLIDER_BOXES = [
+  // Left treadmill row (10 units, x: -4.25..-1.95, y: 0..1.62, z: -9.5..4.9)
+  { name: 'treadmills', minX: -4.55, maxX: -1.62, minY: 0.0, maxY: 1.92, minZ: -9.75, maxZ: 5.15 },
+  // Left rear cardio stations
+  { name: 'rear_cardio', minX: -4.55, maxX: -1.95, minY: 0.0, maxY: 1.95, minZ: -15.1, maxZ: -9.95 },
+  // Right foreground flat bench (low collider so camera can stay above or in aisle)
+  { name: 'front_bench', minX: 1.95, maxX: 3.45, minY: 0.0, maxY: 0.85, minZ: 2.95, maxZ: 4.25 },
+  // Right foreground complete squat cage
+  { name: 'squat_cage_front', minX: 2.55, maxX: 4.70, minY: 0.0, maxY: 2.82, minZ: -0.35, maxZ: 2.05 },
+  // Right 3-tier hex dumbbell racks + adjustable incline benches
+  { name: 'dumbbell_racks', minX: 3.45, maxX: 5.15, minY: 0.0, maxY: 1.55, minZ: -9.75, maxZ: -1.15 },
+  { name: 'incline_benches', minX: 1.85, maxX: 3.25, minY: 0.0, maxY: 1.25, minZ: -8.35, maxZ: -3.05 },
+  // Right rear squat cage
+  { name: 'squat_cage_rear', minX: 2.55, maxX: 4.70, minY: 0.0, maxY: 2.82, minZ: -12.6, maxZ: -10.2 },
+  // Right rear dual-pulley cable tower
+  { name: 'cable_tower', minX: 2.85, maxX: 4.85, minY: 0.0, maxY: 2.75, minZ: -16.2, maxZ: -13.4 },
+  // Back wall racks (below FORGE.14)
+  { name: 'back_racks', minX: -2.65, maxX: 1.85, minY: 0.0, maxY: 1.85, minZ: -18.5, maxZ: -16.9 }
+];
+
+function resolveCameraCollisions(pos, target) {
+  target.x = THREE.MathUtils.clamp(target.x, -3.8, 3.8);
+  target.y = THREE.MathUtils.clamp(target.y, 0.35, 3.8);
+  target.z = THREE.MathUtils.clamp(target.z, -16.5, 6.5);
+
+  pos.x = THREE.MathUtils.clamp(pos.x, ROOM_BOUNDS.minX, ROOM_BOUNDS.maxX);
+  pos.y = THREE.MathUtils.clamp(pos.y, ROOM_BOUNDS.minY, ROOM_BOUNDS.maxY);
+  pos.z = THREE.MathUtils.clamp(pos.z, ROOM_BOUNDS.minZ, ROOM_BOUNDS.maxZ);
+
+  for (let pass = 0; pass < 2; pass++) {
+    for (let i = 0; i < COLLIDER_BOXES.length; i++) {
+      const b = COLLIDER_BOXES[i];
+      if (
+        pos.x > b.minX && pos.x < b.maxX &&
+        pos.y > b.minY && pos.y < b.maxY &&
+        pos.z > b.minZ && pos.z < b.maxZ
+      ) {
+        const dMinX = pos.x - b.minX;
+        const dMaxX = b.maxX - pos.x;
+        const dMaxY = b.maxY - pos.y;
+        const dMinZ = pos.z - b.minZ;
+        const dMaxZ = b.maxZ - pos.z;
+
+        const minPen = Math.min(dMinX, dMaxX, dMaxY, dMinZ, dMaxZ);
+        if (minPen === dMaxX) pos.x = b.maxX;
+        else if (minPen === dMinX) pos.x = b.minX;
+        else if (minPen === dMaxY) pos.y = b.maxY;
+        else if (minPen === dMaxZ) pos.z = b.maxZ;
+        else pos.z = b.minZ;
+      }
+    }
   }
+
+  pos.x = THREE.MathUtils.clamp(pos.x, ROOM_BOUNDS.minX, ROOM_BOUNDS.maxX);
+  pos.y = THREE.MathUtils.clamp(pos.y, ROOM_BOUNDS.minY, ROOM_BOUNDS.maxY);
+  pos.z = THREE.MathUtils.clamp(pos.z, ROOM_BOUNDS.minZ, ROOM_BOUNDS.maxZ);
+}
+
+// --- PRICING WALL ("MUR DES TARIFS 3D") STATE & HUD ---
+let pricingWall = null;
+let pricingMode = false;
+let activePlanIndex = 2; // Default featured plan: PLATINE
+let transition = null;
+let slideArcTimer = 0;
+
+const pricingHudEl = document.getElementById('pricing-hud');
+const pricingPlanNameEl = document.getElementById('pricing-plan-name');
+const pricingPlanPriceEl = document.getElementById('pricing-plan-price');
+const btnPlanPrev = document.getElementById('btn-plan-prev');
+const btnPlanNext = document.getElementById('btn-plan-next');
+const btnSubscribe = document.getElementById('btn-subscribe');
+const pricingDots = Array.from(document.querySelectorAll('.pricing-dot'));
+
+const subModalEl = document.getElementById('subscribe-modal');
+const subModalBadgeEl = document.getElementById('sub-modal-badge');
+const subModalTitleEl = document.getElementById('sub-modal-title');
+const subModalPriceEl = document.getElementById('sub-modal-price');
+const subModalPeriodEl = document.getElementById('sub-modal-period');
+const subModalAnnualEl = document.getElementById('sub-modal-annual');
+const subModalDescEl = document.getElementById('sub-modal-desc');
+const subConfirmMsgEl = document.getElementById('sub-modal-confirm-msg');
+const btnSubConfirm = document.getElementById('btn-sub-confirm');
+const btnSubClose = document.getElementById('btn-sub-close');
+const btnSubCloseX = document.getElementById('sub-modal-close-x');
+const subModalBackdrop = document.getElementById('sub-modal-backdrop');
+
+function setActiveNavButton(name) {
   document.querySelectorAll('.ctrl-btn[data-cam]').forEach((btn) => {
     btn.classList.toggle('active', btn.dataset.cam === name);
   });
 }
 
+function updatePricingHud() {
+  const plan = PRICING_PLANS[activePlanIndex] || PRICING_PLANS[2];
+  if (pricingPlanNameEl) pricingPlanNameEl.textContent = plan.name;
+  if (pricingPlanPriceEl) pricingPlanPriceEl.textContent = `${plan.price} ${plan.period}`;
+  pricingDots.forEach((dot, idx) => {
+    const isActive = idx === activePlanIndex;
+    dot.classList.toggle('active', isActive);
+    dot.setAttribute('aria-selected', isActive ? 'true' : 'false');
+  });
+  if (btnPlanPrev) btnPlanPrev.disabled = activePlanIndex <= 0;
+  if (btnPlanNext) btnPlanNext.disabled = activePlanIndex >= PRICING_PLANS.length - 1;
+}
+
+function getPricingCameraPose(planIndex) {
+  const portrait = isPortraitMobile();
+  const center = pricingWall
+    ? pricingWall.screenCenters[planIndex]
+    : new THREE.Vector3(3.27 - planIndex * 2.18, 2.02, 9.39);
+  return {
+    pos: new THREE.Vector3(center.x, 1.98, portrait ? 4.45 : 4.78),
+    target: new THREE.Vector3(center.x, 1.96, 9.38)
+  };
+}
+
+function startCameraTransition(endPos, endTarget, speed = 1.45, withSlideArc = false) {
+  transition = {
+    startPos: camera.position.clone(),
+    endPos: endPos.clone(),
+    startTarget: controls.target.clone(),
+    endTarget: endTarget.clone(),
+    t: 0,
+    speed,
+    withSlideArc
+  };
+}
+
+function openSubscribeModal() {
+  if (!subModalEl) return;
+  const plan = PRICING_PLANS[activePlanIndex] || PRICING_PLANS[2];
+  if (subModalBadgeEl) {
+    subModalBadgeEl.hidden = !plan.popular;
+    if (plan.badge) subModalBadgeEl.textContent = plan.badge;
+  }
+  if (subModalTitleEl) subModalTitleEl.textContent = `Forfait ${plan.name}`;
+  if (subModalPriceEl) subModalPriceEl.textContent = plan.price;
+  if (subModalPeriodEl) subModalPeriodEl.textContent = plan.period;
+  if (subModalAnnualEl) subModalAnnualEl.textContent = plan.annual;
+  if (subModalDescEl) subModalDescEl.textContent = plan.tagline;
+  if (subConfirmMsgEl) subConfirmMsgEl.hidden = true;
+  if (btnSubConfirm) btnSubConfirm.disabled = false;
+  subModalEl.hidden = false;
+}
+
+function closeSubscribeModal() {
+  if (subModalEl) subModalEl.hidden = true;
+}
+
+function exitPricingMode() {
+  if (!pricingMode && (!pricingHudEl || !pricingHudEl.classList.contains('visible'))) return;
+  pricingMode = false;
+  if (pricingHudEl) pricingHudEl.classList.remove('visible');
+  closeSubscribeModal();
+  controls.enabled = true;
+}
+
+function enterPricingMode(planIdx = activePlanIndex, instant = false) {
+  if (construction && construction.isActive()) {
+    construction.finishImmediately();
+  }
+  pricingMode = true;
+  activePlanIndex = THREE.MathUtils.clamp(planIdx, 0, PRICING_PLANS.length - 1);
+  controls.enabled = false;
+  setActiveNavButton('pricing');
+  if (pricingHudEl) pricingHudEl.classList.add('visible');
+  updatePricingHud();
+
+  const pose = getPricingCameraPose(activePlanIndex);
+  if (instant) {
+    camera.position.copy(pose.pos);
+    controls.target.copy(pose.target);
+    camera.lookAt(controls.target);
+    transition = null;
+  } else {
+    startCameraTransition(pose.pos, pose.target, 1.25, false);
+  }
+}
+
+function selectPricingPlan(newIdx) {
+  const clamped = THREE.MathUtils.clamp(newIdx, 0, PRICING_PLANS.length - 1);
+  const changed = clamped !== activePlanIndex;
+  activePlanIndex = clamped;
+  updatePricingHud();
+  if (!pricingMode) {
+    enterPricingMode(clamped, false);
+    return;
+  }
+  const pose = getPricingCameraPose(activePlanIndex);
+  slideArcTimer = changed ? 0.45 : 0;
+  startCameraTransition(pose.pos, pose.target, 2.25, changed);
+}
+
+function goToPreset(name, instant = false) {
+  if (name === 'pricing') {
+    enterPricingMode(activePlanIndex, instant);
+    return;
+  }
+  exitPricingMode();
+  presets = getCameraPresets();
+  const p = presets[name] || presets.corridor;
+  if (instant) {
+    camera.position.copy(p.pos);
+    controls.target.copy(p.target);
+    resolveCameraCollisions(camera.position, controls.target);
+    controls.update();
+    transition = null;
+  } else {
+    startCameraTransition(p.pos, p.target, 1.35, false);
+  }
+  setActiveNavButton(name);
+}
+
 controls.addEventListener('start', () => {
-  transition = null;
+  if (!pricingMode) transition = null;
 });
+
+// --- SWIPE, POINTER DRAG, DIRECT 3D RAYCAST & KEYBOARD INTERACTIONS ---
+const raycaster = new THREE.Raycaster();
+const ndcPointer = new THREE.Vector2();
+let gestureStart = null;
+
+function handleGestureEnd(endX, endY, isTouch = false) {
+  if (!gestureStart) return;
+  const dx = endX - gestureStart.x;
+  const dy = endY - gestureStart.y;
+  const absX = Math.abs(dx);
+  const absY = Math.abs(dy);
+  gestureStart = null;
+
+  if (subModalEl && !subModalEl.hidden) return;
+
+  if (!pricingMode) {
+    // Touch swipe UP enters Mur des Tarifs 3D
+    if (isTouch && dy < -75 && absY > absX * 1.45) {
+      enterPricingMode(activePlanIndex, false);
+    }
+    return;
+  }
+
+  // Inside Pricing Mode: horizontal swipe changes screen, swipe down exits
+  if (absX > 45 && absX > absY * 1.15) {
+    if (dx < 0) selectPricingPlan(activePlanIndex + 1);
+    else selectPricingPlan(activePlanIndex - 1);
+    return;
+  }
+  if (isTouch && dy > 85 && absY > absX * 1.35) {
+    goToPreset('corridor');
+    return;
+  }
+
+  // Direct click/tap on any of the 4 3D pricing screens
+  if (pricingWall && absX < 8 && absY < 8) {
+    const rect = renderer.domElement.getBoundingClientRect();
+    ndcPointer.x = ((endX - rect.left) / rect.width) * 2 - 1;
+    ndcPointer.y = -((endY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(ndcPointer, camera);
+    const hits = raycaster.intersectObjects(pricingWall.screenMeshes, false);
+    if (hits.length > 0 && typeof hits[0].object.userData.planIndex === 'number') {
+      selectPricingPlan(hits[0].object.userData.planIndex);
+    }
+  }
+}
+
+rootEl.addEventListener('touchstart', (e) => {
+  if (e.touches.length !== 1) {
+    gestureStart = null;
+    return;
+  }
+  gestureStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, isTouch: true };
+}, { passive: true });
+
+rootEl.addEventListener('touchend', (e) => {
+  if (!gestureStart || !gestureStart.isTouch || e.changedTouches.length < 1) return;
+  const t = e.changedTouches[0];
+  handleGestureEnd(t.clientX, t.clientY, true);
+}, { passive: true });
+
+rootEl.addEventListener('pointerdown', (e) => {
+  if (e.pointerType === 'touch') return;
+  if (!pricingMode) return;
+  gestureStart = { x: e.clientX, y: e.clientY, isTouch: false };
+});
+
+rootEl.addEventListener('pointerup', (e) => {
+  if (e.pointerType === 'touch') return;
+  if (!gestureStart || gestureStart.isTouch) return;
+  handleGestureEnd(e.clientX, e.clientY, false);
+});
+
+window.addEventListener('keydown', (e) => {
+  if (!pricingMode) return;
+  if (e.key === 'Escape') {
+    if (subModalEl && !subModalEl.hidden) closeSubscribeModal();
+    else goToPreset('corridor');
+    return;
+  }
+  if (subModalEl && !subModalEl.hidden) return;
+  if (e.key === 'ArrowRight') selectPricingPlan(activePlanIndex + 1);
+  else if (e.key === 'ArrowLeft') selectPricingPlan(activePlanIndex - 1);
+});
+
+// Bind Pricing HUD & Modal controls
+if (btnPlanPrev) btnPlanPrev.addEventListener('click', () => selectPricingPlan(activePlanIndex - 1));
+if (btnPlanNext) btnPlanNext.addEventListener('click', () => selectPricingPlan(activePlanIndex + 1));
+pricingDots.forEach((dot) => {
+  dot.addEventListener('click', () => {
+    const idx = parseInt(dot.dataset.plan, 10);
+    if (!Number.isNaN(idx)) selectPricingPlan(idx);
+  });
+});
+if (btnSubscribe) btnSubscribe.addEventListener('click', openSubscribeModal);
+if (btnSubClose) btnSubClose.addEventListener('click', closeSubscribeModal);
+if (btnSubCloseX) btnSubCloseX.addEventListener('click', closeSubscribeModal);
+if (subModalBackdrop) subModalBackdrop.addEventListener('click', closeSubscribeModal);
+if (btnSubConfirm) {
+  btnSubConfirm.addEventListener('click', () => {
+    if (subConfirmMsgEl) subConfirmMsgEl.hidden = false;
+    btnSubConfirm.disabled = true;
+  });
+}
 
 // --- ASYNC STAGED SCENE INITIALIZATION ---
 let mascot = null;
@@ -150,12 +461,15 @@ async function initScene() {
   const maxAniso = Math.min(8, renderer.capabilities.getMaxAnisotropy());
   const yieldTick = () => new Promise((r) => setTimeout(r, 0));
 
-  setProgress(18, 'Synthèse des textures béton, cuir et métal…');
+  setProgress(18, 'Synthèse des briques, du bois et des dalles anthracite…');
   await yieldTick();
 
   const textures = {
     floor: createFloorTextures(maxAniso),
-    wall: createConcreteWallTextures(maxAniso),
+    brick: createBrickWallTextures(maxAniso),
+    wood: createWoodPlankTextures(maxAniso),
+    neonSign: createNeonSignTexture(),
+    windowGlass: createWindowGlassTexture(),
     leather: createLeatherTextures(maxAniso),
     knit: createRibbedKnitTextures(maxAniso),
     helmet: createHelmetTextures(maxAniso),
@@ -166,26 +480,54 @@ async function initScene() {
     sprites: createUtilitySprites()
   };
 
-  setProgress(42, 'Calcul de la carte HDRI industrielle…');
+  setProgress(42, 'Calcul de la carte RoomEnvironment…');
   await yieldTick();
 
   scene.environment = createGymEnvironment(renderer);
-  scene.environmentIntensity = 1.1;
+  scene.environmentIntensity = 0.68;
 
-  setProgress(62, 'Construction de la salle et du sol miroir…');
+  setProgress(62, 'Construction du loft, fenêtres et miroirs…');
   await yieldTick();
 
-  const gym = buildGymArchitecture(scene, textures);
+  const gym = buildGymArchitecture(scene, textures, mobile);
   const floor = buildReflectiveFloor(scene, textures, mobile);
 
-  setProgress(78, 'Installation des équipements et de la mascotte…');
+  // Recursion guard between satin floor Reflector and right backlit mirror Reflector
+  if (floor.reflector && gym.mirrorReflector) {
+    const origFloorBefore = floor.reflector.onBeforeRender;
+    const origMirrorBefore = gym.mirrorReflector.onBeforeRender;
+
+    floor.reflector.onBeforeRender = function (...args) {
+      const prevMirrorVis = gym.mirrorReflector.visible;
+      gym.mirrorReflector.visible = false;
+      try {
+        origFloorBefore.apply(this, args);
+      } finally {
+        gym.mirrorReflector.visible = prevMirrorVis;
+      }
+    };
+
+    gym.mirrorReflector.onBeforeRender = function (...args) {
+      const prevFloorVis = floor.reflector.visible;
+      floor.reflector.visible = false;
+      try {
+        origMirrorBefore.apply(this, args);
+      } finally {
+        floor.reflector.visible = prevFloorVis;
+      }
+    };
+  }
+
+  setProgress(78, 'Installation des équipements et du Mur des Tarifs 3D…');
   await yieldTick();
 
   const equipment = buildGymEquipment(scene, textures);
   mascot = buildRobotMascot(scene, textures);
   atmosphere = buildAtmosphere(scene, textures, gym, mobile);
+  pricingWall = buildPricingWall(scene, gym, maxAniso);
+  updatePricingHud();
 
-  setProgress(92, 'Calibration optique 24 mm f/1.8 et post-traitement…');
+  setProgress(92, 'Calibration optique ACESFilmic et SSAO…');
   await yieldTick();
 
   post = createPostProcessing(
@@ -210,32 +552,48 @@ async function initScene() {
     getCameraPresets
   });
 
-  // Bind French HUD camera buttons
   document.querySelectorAll('.ctrl-btn[data-cam]').forEach((btn) => {
     btn.addEventListener('click', () => goToPreset(btn.dataset.cam));
   });
   const resetBtn = document.getElementById('btn-reset');
   if (resetBtn) {
-    resetBtn.addEventListener('click', () => goToPreset('hero'));
+    resetBtn.addEventListener('click', () => goToPreset('corridor'));
+  }
+  const btnBuild = document.getElementById('btn-build');
+  if (btnBuild) {
+    btnBuild.addEventListener('click', () => exitPricingMode());
+  }
+  const btnBuildSkip = document.getElementById('btn-build-skip');
+  if (btnBuildSkip) {
+    btnBuildSkip.addEventListener('click', () => setActiveNavButton('corridor'));
   }
 
-  // Initial mode: either Construction mode (?build=1 / ?buildAt=...) or full completed scene
   if (autoBuild || (buildAtParam !== null && !Number.isNaN(buildAtParam))) {
     const startSec = buildAtParam !== null && !Number.isNaN(buildAtParam) ? buildAtParam : 0;
     construction.start(startSec, true);
-  } else if (initialView && initialView !== 'hero') {
-    goToPreset(initialView, true);
+  } else if (initialView === 'pricing') {
+    enterPricingMode(activePlanIndex, true);
+  } else {
+    goToPreset(initialView || 'corridor', true);
   }
 
   renderer.shadowMap.needsUpdate = true;
 
   window.__SALLE_3D__ = {
     goToPreset,
+    enterPricingMode,
+    exitPricingMode,
+    selectPricingPlan,
+    getActivePlanIndex: () => activePlanIndex,
+    isPricingMode: () => pricingMode,
     construction,
+    pricingWall,
     camera,
     controls,
     scene,
-    renderer
+    renderer,
+    COLLIDER_BOXES,
+    resolveCameraCollisions
   };
 
   setProgress(100, 'Prêt.');
@@ -251,7 +609,7 @@ async function initScene() {
   startRenderLoop();
 }
 
-// --- STABLE RESIZE HANDLER (ignores spurious zero-change resize events) ---
+// --- STABLE RESIZE HANDLER ---
 let lastWinW = window.innerWidth;
 let lastWinH = window.innerHeight;
 window.addEventListener('resize', () => {
@@ -263,17 +621,21 @@ window.addEventListener('resize', () => {
 
   const nowMobile = isPortraitMobile();
   camera.aspect = w / h;
-  camera.fov = nowMobile ? 56 : 52;
+  camera.fov = nowMobile ? 56 : 50;
   camera.updateProjectionMatrix();
 
   renderer.setPixelRatio(computePixelRatio());
   renderer.setSize(w, h);
   if (post) post.setSize(w, h);
+
+  if (pricingMode) {
+    const pose = getPricingCameraPose(activePlanIndex);
+    startCameraTransition(pose.pos, pose.target, 3.0, false);
+  }
 });
 
 // --- MAIN ANIMATION LOOP ---
 const clock = new THREE.Clock();
-const mascotFocusPoint = new THREE.Vector3(0, 0.68, 0);
 
 function startRenderLoop() {
   let renderedFrames = 0;
@@ -287,23 +649,31 @@ function startRenderLoop() {
     }
 
     if (transition) {
-      transition.t = Math.min(1, transition.t + delta * 1.35);
+      transition.t = Math.min(1, transition.t + delta * (transition.speed || 1.35));
       const ease = 1 - Math.pow(1 - transition.t, 3);
       camera.position.lerpVectors(transition.startPos, transition.endPos, ease);
+      if (transition.withSlideArc) {
+        // Subtle mid-slide pull-back -> gentle zoom-in onto active pricing screen
+        camera.position.z -= Math.sin(transition.t * Math.PI) * 0.22;
+      }
       controls.target.lerpVectors(transition.startTarget, transition.endTarget, ease);
       if (transition.t >= 1) transition = null;
     }
 
-    controls.update();
-    camera.position.x = THREE.MathUtils.clamp(camera.position.x, -6.4, 6.4);
-    camera.position.z = THREE.MathUtils.clamp(camera.position.z, -16.0, 10.6);
-    camera.position.y = THREE.MathUtils.clamp(camera.position.y, 0.24, 4.45);
+    if (pricingMode) {
+      if (slideArcTimer > 0) slideArcTimer = Math.max(0, slideArcTimer - delta);
+      camera.lookAt(controls.target);
+    } else {
+      controls.update();
+      resolveCameraCollisions(camera.position, controls.target);
+    }
 
     if (mascot) mascot.update(elapsed, delta);
     if (atmosphere) atmosphere.update(elapsed);
+    if (pricingWall) pricingWall.update(delta, activePlanIndex, pricingMode);
 
     if (post) {
-      const focusDist = camera.position.distanceTo(mascotFocusPoint);
+      const focusDist = camera.position.distanceTo(controls.target);
       post.update(focusDist);
       post.composer.render();
     } else {

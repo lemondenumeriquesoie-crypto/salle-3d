@@ -3,18 +3,18 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-    <title>FORGE 24 — Salle Industrielle 3D</title>
+    <title>FORGE.14 | GYM v1.0</title>
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <div id="canvas-root" aria-label="Scène 3D interactive de la salle de sport"></div>
+    <div id="canvas-root" aria-label="Scène 3D interactive de la salle de sport FORGE.14"></div>
 
     <!-- Écran de chargement discret -->
     <div id="loader" role="status" aria-live="polite">
       <div class="loader-card">
         <div class="loader-brand">
           <span class="loader-hex" aria-hidden="true"></span>
-          <span>FORGE 24</span>
+          <span>FORGE.14</span>
         </div>
         <p id="loader-status">Génération des matériaux PBR et de l'éclairage…</p>
         <div class="loader-track">
@@ -23,24 +23,73 @@
       </div>
     </div>
 
-    <!-- HUD français minimaliste (ne masque jamais la mascotte) -->
+    <!-- HUD français minimaliste -->
     <header class="hud-top" aria-label="En-tête de la scène">
       <div class="brand-block">
         <div class="brand-row">
           <span class="brand-dot" aria-hidden="true"></span>
-          <h1>FORGE 24</h1>
-          <span class="brand-spec">24MM · f/1.8</span>
+          <h1>FORGE.14</h1>
+          <span class="brand-spec">GYM v1.0</span>
         </div>
-        <p class="brand-sub">Glisser pour pivoter à 360° · Molette ou pincement pour explorer</p>
+        <p class="brand-sub">Glisser pour pivoter · Swipe vers le haut pour les tarifs</p>
       </div>
     </header>
+
+    <!-- HUD du Mur des Tarifs 3D (visible uniquement en mode Tarifs) -->
+    <section id="pricing-hud" class="pricing-hud" aria-live="polite" aria-label="Navigation des forfaits FORGE.14">
+      <div class="pricing-meta-row">
+        <div class="pricing-active-info">
+          <span id="pricing-plan-name" class="pricing-plan-name">PLATINE</span>
+          <span id="pricing-plan-price" class="pricing-plan-price">15,99 $ / 2 sem.</span>
+        </div>
+        <span class="pricing-swipe-hint">← Glisser ou flèches →</span>
+      </div>
+      <div class="pricing-controls-row">
+        <div class="pricing-nav-group">
+          <button id="btn-plan-prev" class="pricing-nav-arrow" type="button" aria-label="Forfait précédent" title="Forfait précédent">‹</button>
+          <div class="pricing-dots" role="tablist" aria-label="Choisir un forfait">
+            <button class="pricing-dot" data-plan="0" type="button" role="tab" aria-label="WEEKEND" title="WEEKEND — 4,99 $ / 2 sem."></button>
+            <button class="pricing-dot" data-plan="1" type="button" role="tab" aria-label="ÉCONO" title="ÉCONO — 10,99 $ / 2 sem."></button>
+            <button class="pricing-dot active" data-plan="2" type="button" role="tab" aria-label="PLATINE" title="PLATINE — 15,99 $ / 2 sem."></button>
+            <button class="pricing-dot" data-plan="3" type="button" role="tab" aria-label="EXTRA" title="EXTRA — 24,99 $ / 2 sem."></button>
+          </div>
+          <button id="btn-plan-next" class="pricing-nav-arrow" type="button" aria-label="Forfait suivant" title="Forfait suivant">›</button>
+        </div>
+        <button id="btn-subscribe" class="pricing-cta" type="button">Je m'abonne</button>
+      </div>
+    </section>
+
+    <!-- Fenêtre de confirmation d'abonnement -->
+    <div id="subscribe-modal" class="sub-modal" role="dialog" aria-modal="true" aria-labelledby="sub-modal-title" hidden>
+      <div class="sub-modal-backdrop" id="sub-modal-backdrop"></div>
+      <div class="sub-modal-card">
+        <div class="sub-modal-top">
+          <span id="sub-modal-badge" class="sub-modal-badge" hidden>LE PLUS POPULAIRE</span>
+          <button id="sub-modal-close-x" class="sub-close-x" type="button" aria-label="Fermer">×</button>
+        </div>
+        <h2 id="sub-modal-title">Forfait PLATINE</h2>
+        <div class="sub-modal-pricing">
+          <span id="sub-modal-price" class="sub-price-big">15,99 $</span>
+          <span id="sub-modal-period" class="sub-price-period">/ 2 sem.</span>
+        </div>
+        <p id="sub-modal-annual" class="sub-price-annual">415,75 $/an</p>
+        <p id="sub-modal-desc" class="sub-modal-desc">Tous les gyms, 24/7, Zone Détente &amp; Entraînement Platine.</p>
+        <div id="sub-modal-confirm-msg" class="sub-confirm-msg" hidden>
+          Demande enregistrée — bienvenue chez FORGE.14 !
+        </div>
+        <div class="sub-modal-actions">
+          <button id="btn-sub-confirm" class="pricing-cta sub-confirm-btn" type="button">Confirmer l'abonnement</button>
+          <button id="btn-sub-close" class="ctrl-btn sub-cancel-btn" type="button">Fermer</button>
+        </div>
+      </div>
+    </div>
 
     <!-- Barre discrète du mode Construction (visible uniquement pendant l'assemblage) -->
     <section id="build-hud" class="build-hud" aria-live="polite" aria-label="Avancement de la construction">
       <div class="build-row">
         <div class="build-meta">
           <span id="build-step" class="build-step">CHANTIER · 1/8</span>
-          <span id="build-label" class="build-label">Coulage du sol béton miroir</span>
+          <span id="build-label" class="build-label">Pose des dalles gris anthracite satinées</span>
         </div>
         <div class="build-right">
           <span id="build-pct" class="build-pct">0 %</span>
@@ -55,25 +104,28 @@
       </div>
     </section>
 
-    <nav class="hud-bottom" aria-label="Contrôles de caméra et construction">
+    <nav class="hud-bottom" aria-label="Contrôles de caméra, tarifs et construction">
       <div class="controls-pill">
-        <button class="ctrl-btn active" data-cam="hero" type="button" title="Vue principale sur la mascotte">
-          Portrait
-        </button>
-        <button class="ctrl-btn" data-cam="corridor" type="button" title="Perspective complète de la salle">
+        <button class="ctrl-btn active" data-cam="corridor" type="button" title="Perspective complète de la salle">
           Allée
         </button>
-        <button class="ctrl-btn" data-cam="cardio" type="button" title="Rangées de tapis de course">
+        <button class="ctrl-btn" data-cam="cardio" type="button" title="Tapis de course et fenêtres industrielles">
           Tapis
         </button>
-        <button class="ctrl-btn" data-cam="weights" type="button" title="Racks d'haltères et barres">
+        <button class="ctrl-btn" data-cam="weights" type="button" title="Haltères, bancs, miroirs et cages à squat">
           Haltères
+        </button>
+        <button class="ctrl-btn" data-cam="pricing" type="button" title="Mur des Tarifs 3D — forfaits FORGE.14">
+          Tarifs
+        </button>
+        <button class="ctrl-btn" data-cam="hero" type="button" title="Vue principale sur la mascotte devant FORGE.14">
+          Portrait
         </button>
         <span class="ctrl-sep" aria-hidden="true"></span>
         <button id="btn-build" class="ctrl-btn ctrl-build" type="button" title="Lancer ou relancer l'assemblage étape par étape (44 s)">
           Construction
         </button>
-        <button id="btn-reset" class="ctrl-btn ctrl-accent" type="button" title="Recentrer la caméra sur la mascotte">
+        <button id="btn-reset" class="ctrl-btn ctrl-accent" type="button" title="Revenir à la perspective principale">
           Recentrer
         </button>
       </div>

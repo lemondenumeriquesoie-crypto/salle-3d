@@ -356,8 +356,333 @@ body {
   color: #fff3e0;
 }
 
+/* Pricing Wall 3D Swipe HUD */
+.pricing-hud {
+  position: fixed;
+  bottom: 74px;
+  left: 50%;
+  transform: translateX(-50%) translateY(12px);
+  z-index: 12;
+  width: min(460px, calc(100vw - 24px));
+  padding: 11px 14px 12px;
+  background: rgba(10, 12, 18, 0.80);
+  border: 1px solid rgba(255, 162, 48, 0.38);
+  border-radius: 16px;
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 14px 36px rgba(0, 0, 0, 0.56);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.32s ease, transform 0.32s ease, visibility 0.32s ease;
+}
+
+.pricing-hud.visible {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: translateX(-50%) translateY(0);
+}
+
+.pricing-meta-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 9px;
+}
+
+.pricing-active-info {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  min-width: 0;
+}
+
+.pricing-plan-name {
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #ffc875;
+}
+
+.pricing-plan-price {
+  font-size: 0.76rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: #edf1f7;
+}
+
+.pricing-swipe-hint {
+  font-size: 0.65rem;
+  color: rgba(214, 222, 236, 0.68);
+  white-space: nowrap;
+}
+
+.pricing-controls-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.pricing-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.pricing-nav-arrow {
+  appearance: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  background: rgba(255, 255, 255, 0.06);
+  color: #f4f6fa;
+  font-size: 1.15rem;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.18s ease, border-color 0.18s ease, opacity 0.18s ease, transform 0.12s ease;
+}
+
+.pricing-nav-arrow:hover:not(:disabled) {
+  background: rgba(255, 152, 36, 0.22);
+  border-color: rgba(255, 162, 48, 0.65);
+}
+
+.pricing-nav-arrow:active:not(:disabled) {
+  transform: scale(0.92);
+}
+
+.pricing-nav-arrow:disabled {
+  opacity: 0.30;
+  cursor: default;
+}
+
+.pricing-dots {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.pricing-dot {
+  appearance: none;
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.26);
+  cursor: pointer;
+  transition: width 0.24s ease, background 0.24s ease, box-shadow 0.24s ease;
+}
+
+.pricing-dot:hover {
+  background: rgba(255, 200, 120, 0.68);
+}
+
+.pricing-dot.active {
+  width: 26px;
+  background: linear-gradient(90deg, #ffa938, #ff7d0a);
+  box-shadow: 0 0 12px rgba(255, 148, 28, 0.65);
+}
+
+.pricing-cta {
+  appearance: none;
+  border: 1px solid rgba(255, 210, 138, 0.55);
+  background: linear-gradient(135deg, #ff9c1a 0%, #ff7300 100%);
+  color: #140d06;
+  font-family: inherit;
+  font-size: 0.78rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  padding: 9px 18px;
+  border-radius: 999px;
+  cursor: pointer;
+  white-space: nowrap;
+  box-shadow: 0 6px 20px rgba(255, 128, 0, 0.38);
+  transition: transform 0.14s ease, box-shadow 0.2s ease, filter 0.2s ease;
+}
+
+.pricing-cta:hover {
+  filter: brightness(1.08);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(255, 138, 12, 0.52);
+}
+
+.pricing-cta:active {
+  transform: scale(0.96);
+}
+
+/* Subscription Confirmation Modal */
+.sub-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+}
+
+.sub-modal[hidden] {
+  display: none;
+}
+
+.sub-modal-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(5, 7, 11, 0.72);
+  backdrop-filter: blur(6px);
+  -webkit-backdrop-filter: blur(6px);
+}
+
+.sub-modal-card {
+  position: relative;
+  z-index: 1;
+  width: min(390px, 100%);
+  padding: 22px 22px 20px;
+  background: linear-gradient(180deg, rgba(20, 24, 34, 0.96), rgba(11, 13, 19, 0.98));
+  border: 1px solid rgba(255, 162, 48, 0.45);
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.72);
+  text-align: center;
+}
+
+.sub-modal-top {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 24px;
+  margin-bottom: 6px;
+}
+
+.sub-modal-badge {
+  display: inline-block;
+  padding: 4px 12px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #ffaa38, #ff7708);
+  color: #140d06;
+  font-size: 0.62rem;
+  font-weight: 800;
+  letter-spacing: 0.12em;
+}
+
+.sub-modal-badge[hidden] {
+  display: none;
+}
+
+.sub-close-x {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  appearance: none;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6ebf4;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.sub-close-x:hover {
+  background: rgba(255, 255, 255, 0.14);
+}
+
+#sub-modal-title {
+  font-size: 1.15rem;
+  font-weight: 800;
+  letter-spacing: 0.1em;
+  color: #f4f6fa;
+  margin-bottom: 10px;
+}
+
+.sub-modal-pricing {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 6px;
+}
+
+.sub-price-big {
+  font-size: 2rem;
+  font-weight: 800;
+  color: #ffb14a;
+  font-variant-numeric: tabular-nums;
+}
+
+.sub-price-period {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.sub-price-annual {
+  margin-top: 4px;
+  font-size: 0.78rem;
+  color: rgba(226, 232, 244, 0.78);
+}
+
+.sub-modal-desc {
+  margin: 14px 0 16px;
+  font-size: 0.84rem;
+  line-height: 1.45;
+  color: rgba(236, 240, 248, 0.88);
+}
+
+.sub-confirm-msg {
+  margin-bottom: 14px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: rgba(68, 198, 118, 0.14);
+  border: 1px solid rgba(86, 214, 134, 0.45);
+  color: #a6f2c0;
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.sub-confirm-msg[hidden] {
+  display: none;
+}
+
+.sub-modal-actions {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.sub-confirm-btn {
+  width: 100%;
+  padding: 11px 18px;
+}
+
+.sub-cancel-btn {
+  border-color: rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.04);
+}
+
 /* Mobile 390x844 adaptation */
 @media (max-width: 600px) {
+  .pricing-hud {
+    bottom: 66px;
+    padding: 10px 12px 11px;
+  }
+
+  .pricing-swipe-hint {
+    display: none;
+  }
+
+  .pricing-cta {
+    padding: 8px 14px;
+    font-size: 0.74rem;
+  }
+
   .build-hud {
     bottom: 62px;
     padding: 8px 11px 9px;
