@@ -354,8 +354,7 @@ let gymMapMode = false;
 let activeBranchIndex = 0;
 let selectedGymForSub = null;
 let gymRefs = null; // { gym, floor, equipment, mascot, atmosphere, pricingWall }
-let savedGymFog = null;
-let savedGymFov = null;
+let savedGymState = null;
 let activeActivityFilter = 'all';
 let filter247Only = true;
 
@@ -379,17 +378,37 @@ const mapModalAddrEl = document.getElementById('map-modal-addr');
 const btnMapGmaps = document.getElementById('btn-map-gmaps');
 const btnMapModalClose = document.getElementById('btn-map-modal-close');
 const mapBadgeProjVec = new THREE.Vector3();
+const mapPillsRowEl = document.querySelector('.map-pills-row');
+let mapOrbitAz = 0;
+let mapOrbitEl = 0;
+let mapOrbitDrag = null;
+let carouselSwipeStartX = null;
 
 function getGymMapCameraPose(branchIndex) {
   const loc = GYM_LOCATIONS[branchIndex] || GYM_LOCATIONS[0];
   const gx = loc.coords.x;
   const gz = loc.coords.z;
+  const aspect = window.innerWidth / Math.max(1, window.innerHeight);
   const portrait = isPortraitMobile();
-  const dist = portrait ? 21.0 : 18.5;
-  const elev = portrait ? 16.5 : 14.5;
+  const halfTan = Math.tan(THREE.MathUtils.degToRad(15)); // FOV 30°
+  const rForWidth = 15.6 / (2 * halfTan * aspect);
+  const rForHeight = 19.2 / (2 * halfTan);
+  const R = Math.max(rForWidth, rForHeight);
+
+  const baseAz = Math.PI / 4; // Exact 45° symmetrical front corner
+  const baseEl = THREE.MathUtils.degToRad(33);
+  const az = baseAz + mapOrbitAz;
+  const el = THREE.MathUtils.clamp(baseEl + mapOrbitEl, THREE.MathUtils.degToRad(22), THREE.MathUtils.degToRad(62));
+  const cosEl = Math.cos(el);
+  const targetY = portrait ? 2.05 : 2.75;
   return {
-    pos: new THREE.Vector3(gx + dist, elev, gz + dist),
-    target: new THREE.Vector3(gx, 2.0, gz)
+    pos: new THREE.Vector3(
+      gx + Math.sin(az) * cosEl * R,
+      targetY + Math.sin(el) * R,
+      gz + Math.cos(az) * cosEl * R
+    ),
+    target: new THREE.Vector3(gx, targetY, gz),
+    distance: R
   };
 }
 
@@ -472,7 +491,7 @@ function updateGymMapHud() {
   const loc = GYM_LOCATIONS[activeBranchIndex] || GYM_LOCATIONS[0];
   if (mapBadgeTitleEl) mapBadgeTitleEl.textContent = loc.tag;
   if (mapBadgeSubEl) {
-    mapBadgeSubEl.innerHTML = `<span class="map-dot-live"></span> ${loc.status} <span class="map-sep">|</span> <span class="map-star">★</span> ${loc.rating} <span class="map-sep">|</span> 📍 ${loc.distance}`;
+    mapBadgeSubEl.innerHTML = `<span class="map-status-live"><span class="map-dot-live"></span> ${loc.status}</span> <span class="map-sep">•</span> <span class="map-rating-stars"><span class="map-star">★</span> ${loc.ratingNum} <span class="map-star">★</span> <span class="map-rev">${loc.reviewsShort}</span></span> <span class="map-sep">•</span> <span class="map-dist">📍 ${loc.distance}</span>`;
   }
   if (mapDropdownSalles) {
     mapDropdownSalles.innerHTML = '';
@@ -514,21 +533,58 @@ function enterGymMapMode(branchIdx = activeBranchIndex, instant = false) {
   controls.enabled = false;
   setActiveNavButton('gyms');
 
-  setGymSceneVisible(false);
-  if (gymMap) gymMap.setVisible(true);
+  if (!savedGymState) {
+    savedGymState = {
+      environment: scene.environment,
+      environmentIntensity: scene.environmentIntensity,
+      background: scene.background ? scene.background.clone() : new THREE.Color(0x101318),
+      fogColor: scene.fog ? scene.fog.color.clone() : null,
+      fogDensity: scene.fog ? scene.fog.density : null,
+      fov: camera.fov,
+      near: camera.near,
+      far: camera.far,
+      toneMappingExposure: renderer.toneMappingExposure,
+      postExposure: post && post.cinemaPass ? post.cinemaPass.uniforms.uExposure.value : 1.05,
+      bloomStrength: post && post.bloomPass ? post.bloomPass.strength : 0.14,
+      shadowAutoUpdate: renderer.shadowMap.autoUpdate,
+      camPos: camera.position.clone(),
+      ctrlTarget: controls.target.clone()
+    };
+  }
 
-  if (savedGymFov === null) savedGymFov = camera.fov;
-  camera.fov = 34;
+  setGymSceneVisible(false);
+  if (gymMap) {
+    gymMap.setVisible(true);
+    if (gymMap.envMap) scene.environment = gymMap.envMap;
+  }
+  scene.environmentIntensity = 1.05;
+
+  const pose = getGymMapCameraPose(activeBranchIndex);
+  camera.fov = 30;
+  camera.near = 0.5;
+  camera.far = 280;
   camera.updateProjectionMatrix();
 
-  if (!savedGymFog && scene.fog) {
-    savedGymFog = { color: scene.fog.color.clone(), density: scene.fog.density };
-  }
-  scene.background = new THREE.Color(0x0b0e14);
+  scene.background = new THREE.Color(0x090c13);
   if (scene.fog) {
-    scene.fog.color.setHex(0x0b0e14);
-    scene.fog.density = 0.011;
+    scene.fog.color.setHex(0x090c13);
+    scene.fog.density = 0.0105 * Math.min(1, 35.8 / pose.distance);
   }
+
+  renderer.toneMappingExposure = 1.08;
+  if (post && post.cinemaPass) {
+    post.cinemaPass.uniforms.uExposure.value = 1.08;
+    post.cinemaPass.uniforms.uNear.value = 0.5;
+    post.cinemaPass.uniforms.uFar.value = 280;
+  }
+  if (post && post.bloomPass) {
+    post.bloomPass.strength = 0.16;
+  }
+  renderer.shadowMap.autoUpdate = true;
+  renderer.shadowMap.needsUpdate = true;
+
+  mapOrbitAz = 0;
+  mapOrbitEl = 0;
 
   if (gymMapHudEl) {
     gymMapHudEl.hidden = false;
@@ -536,14 +592,13 @@ function enterGymMapMode(branchIdx = activeBranchIndex, instant = false) {
   }
   updateGymMapHud();
 
-  const pose = getGymMapCameraPose(activeBranchIndex);
   if (instant) {
     camera.position.copy(pose.pos);
     controls.target.copy(pose.target);
     camera.lookAt(controls.target);
     transition = null;
   } else {
-    startCameraTransition(pose.pos, pose.target, 1.35, false);
+    startCameraTransition(pose.pos, pose.target, 1.35, false, 0);
   }
 }
 
@@ -558,30 +613,58 @@ function exitGymMapMode() {
   if (gymMap) gymMap.setVisible(false);
   setGymSceneVisible(true);
 
-  if (savedGymFov !== null) {
-    camera.fov = savedGymFov;
+  if (savedGymState) {
+    scene.environment = savedGymState.environment;
+    scene.environmentIntensity = savedGymState.environmentIntensity;
+    scene.background = savedGymState.background;
+    if (scene.fog && savedGymState.fogColor) {
+      scene.fog.color.copy(savedGymState.fogColor);
+      scene.fog.density = savedGymState.fogDensity;
+    }
+    camera.fov = savedGymState.fov;
+    camera.near = savedGymState.near;
+    camera.far = savedGymState.far;
+    camera.position.copy(savedGymState.camPos);
+    controls.target.copy(savedGymState.ctrlTarget);
     camera.updateProjectionMatrix();
-    savedGymFov = null;
-  }
 
-  scene.background = new THREE.Color(0x101318);
-  if (savedGymFog && scene.fog) {
-    scene.fog.color.copy(savedGymFog.color);
-    scene.fog.density = savedGymFog.density;
+    renderer.toneMappingExposure = savedGymState.toneMappingExposure;
+    if (post && post.cinemaPass) {
+      post.cinemaPass.uniforms.uExposure.value = savedGymState.postExposure;
+      post.cinemaPass.uniforms.uNear.value = savedGymState.near;
+      post.cinemaPass.uniforms.uFar.value = savedGymState.far;
+    }
+    if (post && post.bloomPass) {
+      post.bloomPass.strength = savedGymState.bloomStrength;
+    }
+    renderer.shadowMap.autoUpdate = savedGymState.shadowAutoUpdate;
+    renderer.shadowMap.needsUpdate = true;
+    savedGymState = null;
+  } else {
+    scene.background = new THREE.Color(0x101318);
   }
   controls.enabled = true;
 }
 
 function selectGymBranch(newIdx) {
   const total = GYM_LOCATIONS.length;
+  const prevIdx = activeBranchIndex;
   activeBranchIndex = ((newIdx % total) + total) % total;
+  mapOrbitAz = 0;
+  mapOrbitEl = 0;
   updateGymMapHud();
   if (!gymMapMode) {
     enterGymMapMode(activeBranchIndex, false);
     return;
   }
   const pose = getGymMapCameraPose(activeBranchIndex);
-  startCameraTransition(pose.pos, pose.target, 1.65, false);
+  if (scene.fog) {
+    scene.fog.density = 0.0105 * Math.min(1, 35.8 / pose.distance);
+  }
+  const prevLoc = GYM_LOCATIONS[prevIdx] || GYM_LOCATIONS[0];
+  const nextLoc = GYM_LOCATIONS[activeBranchIndex] || GYM_LOCATIONS[0];
+  const dist = Math.hypot(nextLoc.coords.x - prevLoc.coords.x, nextLoc.coords.z - prevLoc.coords.z);
+  startCameraTransition(pose.pos, pose.target, 1.85, false, dist > 20 ? 10.0 : 0);
 }
 
 function applyMapFiltersAndSearch() {
@@ -714,15 +797,40 @@ function handleGestureEnd(endX, endY, isTouch = false) {
   }
 }
 
+if (mapCarouselEl) {
+  mapCarouselEl.addEventListener('touchstart', (e) => {
+    if (e.touches.length === 1) carouselSwipeStartX = e.touches[0].clientX;
+  }, { passive: true });
+  mapCarouselEl.addEventListener('touchend', (e) => {
+    if (carouselSwipeStartX === null || e.changedTouches.length < 1) return;
+    const dx = e.changedTouches[0].clientX - carouselSwipeStartX;
+    carouselSwipeStartX = null;
+    if (Math.abs(dx) > 40) selectGymBranch(activeBranchIndex + (dx < 0 ? 1 : -1));
+  }, { passive: true });
+}
+
 rootEl.addEventListener('touchstart', (e) => {
   if (e.touches.length !== 1) {
     gestureStart = null;
+    mapOrbitDrag = null;
     return;
   }
-  gestureStart = { x: e.touches[0].clientX, y: e.touches[0].clientY, isTouch: true };
+  const t = e.touches[0];
+  gestureStart = { x: t.clientX, y: t.clientY, isTouch: true };
+  if (gymMapMode) mapOrbitDrag = { x: t.clientX, y: t.clientY, startAz: mapOrbitAz, startEl: mapOrbitEl };
+}, { passive: true });
+
+rootEl.addEventListener('touchmove', (e) => {
+  if (!gymMapMode || !mapOrbitDrag || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  const dx = t.clientX - mapOrbitDrag.x;
+  const dy = t.clientY - mapOrbitDrag.y;
+  mapOrbitAz = THREE.MathUtils.clamp(mapOrbitDrag.startAz - dx * 0.0028, -0.38, 0.38);
+  mapOrbitEl = THREE.MathUtils.clamp(mapOrbitDrag.startEl + dy * 0.0020, -0.22, 0.28);
 }, { passive: true });
 
 rootEl.addEventListener('touchend', (e) => {
+  mapOrbitDrag = null;
   if (!gestureStart || !gestureStart.isTouch || e.changedTouches.length < 1) return;
   const t = e.changedTouches[0];
   handleGestureEnd(t.clientX, t.clientY, true);
@@ -732,10 +840,20 @@ rootEl.addEventListener('pointerdown', (e) => {
   if (e.pointerType === 'touch') return;
   if (!pricingMode && !gymMapMode) return;
   gestureStart = { x: e.clientX, y: e.clientY, isTouch: false };
+  if (gymMapMode) mapOrbitDrag = { x: e.clientX, y: e.clientY, startAz: mapOrbitAz, startEl: mapOrbitEl };
+});
+
+rootEl.addEventListener('pointermove', (e) => {
+  if (e.pointerType === 'touch' || !gymMapMode || !mapOrbitDrag) return;
+  const dx = e.clientX - mapOrbitDrag.x;
+  const dy = e.clientY - mapOrbitDrag.y;
+  mapOrbitAz = THREE.MathUtils.clamp(mapOrbitDrag.startAz - dx * 0.0025, -0.38, 0.38);
+  mapOrbitEl = THREE.MathUtils.clamp(mapOrbitDrag.startEl + dy * 0.0018, -0.22, 0.28);
 });
 
 rootEl.addEventListener('pointerup', (e) => {
   if (e.pointerType === 'touch') return;
+  mapOrbitDrag = null;
   if (!gestureStart || gestureStart.isTouch) return;
   handleGestureEnd(e.clientX, e.clientY, false);
 });
@@ -851,7 +969,7 @@ async function initScene() {
   mascot = buildRobotMascot(scene, textures);
   atmosphere = buildAtmosphere(scene, textures, gym, mobile);
   pricingWall = buildPricingWall(scene, gym, maxAniso);
-  gymMap = buildGymMap(scene);
+  gymMap = buildGymMap(scene, renderer);
   gymRefs = { gym, floor, equipment, mascot, atmosphere, pricingWall };
   updatePricingHud();
   updateGymMapHud();
@@ -961,7 +1079,12 @@ window.addEventListener('resize', () => {
 
   const nowMobile = isPortraitMobile();
   camera.aspect = w / h;
-  camera.fov = nowMobile ? 56 : 50;
+  if (gymMapMode) {
+    if (savedGymState) savedGymState.fov = nowMobile ? 56 : 50;
+    camera.fov = 30;
+  } else {
+    camera.fov = nowMobile ? 56 : 50;
+  }
   camera.updateProjectionMatrix();
 
   renderer.setPixelRatio(computePixelRatio());
@@ -971,6 +1094,13 @@ window.addEventListener('resize', () => {
   if (pricingMode) {
     const pose = getPricingCameraPose(activePlanIndex);
     startCameraTransition(pose.pos, pose.target, 3.0, false);
+  } else if (gymMapMode) {
+    const pose = getGymMapCameraPose(activeBranchIndex);
+    if (scene.fog) scene.fog.density = 0.0105 * Math.min(1, 35.8 / pose.distance);
+    camera.position.copy(pose.pos);
+    controls.target.copy(pose.target);
+    camera.lookAt(controls.target);
+    transition = null;
   }
 });
 
@@ -996,6 +1126,9 @@ function startRenderLoop() {
         // Subtle mid-slide pull-back -> gentle zoom-in onto active pricing screen
         camera.position.z -= Math.sin(transition.t * Math.PI) * 0.22;
       }
+      if (transition.mapArcHeight) {
+        camera.position.y += Math.sin(transition.t * Math.PI) * transition.mapArcHeight;
+      }
       controls.target.lerpVectors(transition.startTarget, transition.endTarget, ease);
       if (transition.t >= 1) transition = null;
     }
@@ -1004,6 +1137,22 @@ function startRenderLoop() {
       if (slideArcTimer > 0) slideArcTimer = Math.max(0, slideArcTimer - delta);
       camera.lookAt(controls.target);
     } else if (gymMapMode) {
+      if (camera.fov !== 30) {
+        camera.fov = 30;
+        camera.updateProjectionMatrix();
+      }
+      if (!transition && !mapOrbitDrag) {
+        const damp = Math.min(1, delta * 3.8);
+        mapOrbitAz *= (1 - damp);
+        mapOrbitEl *= (1 - damp);
+        if (Math.abs(mapOrbitAz) < 0.0005) mapOrbitAz = 0;
+        if (Math.abs(mapOrbitEl) < 0.0005) mapOrbitEl = 0;
+      }
+      if (!transition && (mapOrbitDrag || Math.abs(mapOrbitAz) > 0 || Math.abs(mapOrbitEl) > 0)) {
+        const pose = getGymMapCameraPose(activeBranchIndex);
+        camera.position.lerp(pose.pos, Math.min(1, delta * 12));
+        controls.target.lerp(pose.target, Math.min(1, delta * 12));
+      }
       camera.lookAt(controls.target);
     } else {
       controls.update();
@@ -1018,7 +1167,10 @@ function startRenderLoop() {
         if (mapBadgeProjVec.z < 1) {
           const sx = (mapBadgeProjVec.x * 0.5 + 0.5) * window.innerWidth;
           const rawSy = (-mapBadgeProjVec.y * 0.5 + 0.5) * window.innerHeight;
-          const sy = Math.max(156, Math.min(window.innerHeight - 220, rawSy));
+          const pillsBottom = mapPillsRowEl ? mapPillsRowEl.getBoundingClientRect().bottom : 104;
+          const badgeH = mapFloatingBadgeEl.offsetHeight || 56;
+          const minSy = Math.round(pillsBottom + badgeH + 22);
+          const sy = Math.max(minSy, Math.min(window.innerHeight - 245, rawSy));
           mapFloatingBadgeEl.style.left = `${sx.toFixed(1)}px`;
           mapFloatingBadgeEl.style.top = `${sy.toFixed(1)}px`;
           mapFloatingBadgeEl.style.opacity = '1';
